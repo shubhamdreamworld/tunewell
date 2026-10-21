@@ -94,7 +94,7 @@ fun PlaylistsScreen(bottomPadding: PaddingValues) {
 
 @Composable
 private fun SmartTile(title: String, subtitle: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = color.copy(alpha = 0.14f)) {
+    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = color.copy(alpha = 0.14f), modifier = Modifier.glassIf(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Icon(icon, null, tint = color, modifier = Modifier.size(30.dp))
             Spacer(Modifier.size(18.dp))
@@ -106,7 +106,7 @@ private fun SmartTile(title: String, subtitle: String, icon: ImageVector, color:
 
 @Composable
 private fun SmartTileWide(title: String, subtitle: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = color.copy(alpha = 0.14f)) {
+    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = color.copy(alpha = 0.14f), modifier = Modifier.glassIf(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = color, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(16.dp))

@@ -48,7 +48,13 @@ class VlcBridge(private val context: Context) {
     private fun lib(): LibVLC = libVlc ?: LibVLC(context, arrayListOf("--no-video", "--audio-time-stretch", "--no-stats")).also { libVlc = it }
 
     fun mediaSourceFactory(): MediaSource.Factory {
-        val default = DefaultMediaSourceFactory(context)
+        // Streaming from the Discover tab: a real user agent, redirects across http/https, and the
+        // referrer ccMixter's file server insists on (harmless for every other host).
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(app.tunewell.online.USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(mapOf("Referer" to "https://ccmixter.org/"))
+        val default = DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
         return object : MediaSource.Factory {
             override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider) = apply { default.setDrmSessionManagerProvider(p) }
             override fun setLoadErrorHandlingPolicy(p: LoadErrorHandlingPolicy) = apply { default.setLoadErrorHandlingPolicy(p) }

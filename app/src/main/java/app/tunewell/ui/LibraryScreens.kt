@@ -270,7 +270,7 @@ private fun ArtistsTab(artists: List<Artist>, bottomPadding: PaddingValues) {
 private fun ArtistRow(artist: Artist, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         val first = artist.songs.first()
-        Artwork(first.albumId, first.uri, artist.name, CircleShape, Modifier.size(56.dp))
+        Artwork(first.artKey, first.uri, artist.name, CircleShape, Modifier.size(56.dp))
         Spacer(Modifier.width(16.dp))
         Column {
             Text(artist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

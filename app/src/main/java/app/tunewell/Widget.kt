@@ -39,7 +39,8 @@ object WidgetUpdater {
         if (key == lastKey) return
         lastKey = key
         render(context, title, artist, null, player.isPlaying)
-        val albumId = item?.mediaMetadata?.extras?.getLong(EXTRA_ALBUM_ID) ?: return
+        val extras = item?.mediaMetadata?.extras ?: return
+        val albumId = if (extras.containsKey(EXTRA_ART_KEY)) extras.getLong(EXTRA_ART_KEY) else extras.getLong(EXTRA_ALBUM_ID, -1L)
         val songUri = item.mediaId.toLongOrNull()?.let { Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.toString()) }
         val playing = player.isPlaying
         artJob?.cancel()

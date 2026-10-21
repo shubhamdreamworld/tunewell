@@ -49,17 +49,21 @@ data class SettingsState(
     val textScale: Float = 1f,
     val morphingPlayButton: Boolean = true,
     val showHomeCarousels: Boolean = true,
+    /** Frosted translucent panels over a colourful backdrop (iOS 26-style "Liquid Glass"). */
+    val liquidGlass: Boolean = false,
+    val downloadWifiOnly: Boolean = false,
 )
 
 /** One-tap looks; each sets several Appearance options at once. */
 object UiPresets {
-    val names = listOf("Expressive", "Classic", "Minimal", "Vinyl")
+    val names = listOf("Liquid Glass", "Expressive", "Classic", "Minimal", "Vinyl")
 
     fun apply(name: String, s: SettingsState): SettingsState = when (name) {
-        "Classic" -> s.copy(uiPreset = name, playerStyle = "Blur", artCorner = 12, albumGrid = true, gridColumns = 2, miniStyle = "Docked", morphingPlayButton = false, showHomeCarousels = true)
-        "Minimal" -> s.copy(uiPreset = name, playerStyle = "Gradient", artCorner = 0, albumGrid = false, miniStyle = "Docked", morphingPlayButton = false, showHomeCarousels = false, startTab = "Library")
-        "Vinyl" -> s.copy(uiPreset = name, playerStyle = "Vinyl", artCorner = 32, albumGrid = true, gridColumns = 3, miniStyle = "Floating", morphingPlayButton = true, showHomeCarousels = true)
-        else -> s.copy(uiPreset = "Expressive", playerStyle = "Gradient", artCorner = 24, albumGrid = true, gridColumns = 2, miniStyle = "Floating", morphingPlayButton = true, showHomeCarousels = true)
+        "Liquid Glass" -> s.copy(uiPreset = name, liquidGlass = true, playerStyle = "Blur", artCorner = 28, albumGrid = true, gridColumns = 2, miniStyle = "Floating", morphingPlayButton = true, showHomeCarousels = true)
+        "Classic" -> s.copy(uiPreset = name, liquidGlass = false, playerStyle = "Blur", artCorner = 12, albumGrid = true, gridColumns = 2, miniStyle = "Docked", morphingPlayButton = false, showHomeCarousels = true)
+        "Minimal" -> s.copy(uiPreset = name, liquidGlass = false, playerStyle = "Gradient", artCorner = 0, albumGrid = false, miniStyle = "Docked", morphingPlayButton = false, showHomeCarousels = false, startTab = "Library")
+        "Vinyl" -> s.copy(uiPreset = name, liquidGlass = false, playerStyle = "Vinyl", artCorner = 32, albumGrid = true, gridColumns = 3, miniStyle = "Floating", morphingPlayButton = true, showHomeCarousels = true)
+        else -> s.copy(uiPreset = "Expressive", liquidGlass = false, playerStyle = "Gradient", artCorner = 24, albumGrid = true, gridColumns = 2, miniStyle = "Floating", morphingPlayButton = true, showHomeCarousels = true)
     }
 }
 
@@ -109,6 +113,8 @@ class Settings private constructor(private val prefs: SharedPreferences) {
             textScale = getFloat("textScale", d.textScale),
             morphingPlayButton = getBoolean("morphingPlayButton", d.morphingPlayButton),
             showHomeCarousels = getBoolean("showHomeCarousels", d.showHomeCarousels),
+            liquidGlass = getBoolean("liquidGlass", d.liquidGlass),
+            downloadWifiOnly = getBoolean("downloadWifiOnly", d.downloadWifiOnly),
         )
     }
 
@@ -143,6 +149,8 @@ class Settings private constructor(private val prefs: SharedPreferences) {
         putFloat("textScale", s.textScale)
         putBoolean("morphingPlayButton", s.morphingPlayButton)
         putBoolean("showHomeCarousels", s.showHomeCarousels)
+        putBoolean("liquidGlass", s.liquidGlass)
+        putBoolean("downloadWifiOnly", s.downloadWifiOnly)
     }
 
     fun toJson(): JSONObject = JSONObject().apply {

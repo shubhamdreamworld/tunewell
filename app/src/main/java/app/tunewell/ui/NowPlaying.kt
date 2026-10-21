@@ -119,13 +119,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import app.tunewell.EXTRA_ALBUM_ID
+import app.tunewell.EXTRA_ART_KEY
 import app.tunewell.PlaybackService
 import app.tunewell.PlayerUi
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val MediaItem.albumId: Long get() = mediaMetadata.extras?.getLong(EXTRA_ALBUM_ID) ?: -1L
+private val MediaItem.artKey: Long get() = mediaMetadata.extras?.let { if (it.containsKey(EXTRA_ART_KEY)) it.getLong(EXTRA_ART_KEY) else it.getLong(EXTRA_ALBUM_ID, -1L) } ?: -1L
 private val MediaItem.songUri: Uri?
     get() = mediaId.toLongOrNull()?.let { Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.toString()) }
 private val MediaItem.title: String get() = mediaMetadata.title?.toString() ?: "Unknown"
@@ -142,12 +143,18 @@ fun MiniPlayer(state: PlayerUi, onExpand: () -> Unit, modifier: Modifier = Modif
     val docked = settings.miniStyle == "Docked"
     var dragX by remember { mutableFloatStateOf(0f) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+    val glass = settings.liquidGlass
     Surface(
-        color = if (docked) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = if (docked) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp),
-        shadowElevation = if (docked) 0.dp else 8.dp,
+        color = when {
+            glass -> Color.Transparent
+            docked -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        shape = if (docked && !glass) RoundedCornerShape(0.dp) else RoundedCornerShape(26.dp),
+        shadowElevation = if (docked || glass) 0.dp else 8.dp,
         modifier = modifier
-            .then(if (docked) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+            .then(if (docked && !glass) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            .then(if (glass) Modifier.glass(RoundedCornerShape(26.dp), blur = true) else Modifier)
             .fillMaxWidth()
             .offset { IntOffset((dragX / 3).roundToInt(), 0) }
             .pointerInput(Unit) {
@@ -168,7 +175,7 @@ fun MiniPlayer(state: PlayerUi, onExpand: () -> Unit, modifier: Modifier = Modif
         Column {
             if (docked) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp), drawStopIndicator = {}, gapSize = 0.dp)
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(item.albumId, item.songUri, item.album, artShape(0.55f), Modifier.size(48.dp))
+                Artwork(item.artKey, item.songUri, item.album, artShape(0.55f), Modifier.size(48.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -205,7 +212,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
     val songId = item.mediaId.toLongOrNull()
     val song = songId?.let { library.byId[it] }
 
-    val accent by produceState<Color?>(null, item.albumId) { value = artAccent(context, item.albumId, item.songUri) }
+    val accent by produceState<Color?>(null, item.artKey) { value = artAccent(context, item.artKey, item.songUri) }
     val tint by animateColorAsState(accent ?: scheme.primary, tween(600), label = "tint")
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
@@ -218,7 +225,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
         Modifier
             .fillMaxSize()
             .graphicsLayer { translationY = dragY.coerceAtLeast(0f) }
-            .background(scheme.surface)
+            .background(LocalBaseSurface.current)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = { if (dragY > 220) onCollapse(); dragY = 0f },
@@ -330,7 +337,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
             Spacer(Modifier.height(14.dp))
 
             // Bottom tools: speed, sleep, lyrics, queue.
-            Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(24.dp), color = glassOr(scheme.surfaceContainerHigh.copy(alpha = 0.7f)), modifier = Modifier.fillMaxWidth().glassIf(RoundedCornerShape(24.dp))) {
                 Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val speedLabel = if (state.speed != 1f) "%.2f".format(state.speed).trimEnd('0').trimEnd('.') + "×" else "Speed"
                     ToolButton(Icons.Rounded.Speed, speedLabel, state.speed != 1f || state.pitch != 1f, tint) { showSpeed = true }
@@ -375,15 +382,15 @@ private fun PlayerBackground(style: String, item: MediaItem, tint: Color) {
     val context = LocalContext.current
     when {
         style == "Blur" && Build.VERSION.SDK_INT >= 31 -> {
-            val bmp by produceState<android.graphics.Bitmap?>(null, item.albumId) { value = loadArt(context, item.albumId, item.songUri, big = false) }
-            Box(Modifier.fillMaxSize().background(lerp(scheme.surface, tint, 0.35f)))
+            val bmp by produceState<android.graphics.Bitmap?>(null, item.artKey) { value = loadArt(context, item.artKey, item.songUri, big = false) }
+            Box(Modifier.fillMaxSize().background(lerp(LocalBaseSurface.current, tint, 0.35f)))
             bmp?.let {
                 Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(60.dp).graphicsLayer { alpha = 0.75f })
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(scheme.surface.copy(alpha = 0.35f), scheme.surface.copy(alpha = 0.65f), scheme.surface.copy(alpha = 0.95f)))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(LocalBaseSurface.current.copy(alpha = 0.35f), LocalBaseSurface.current.copy(alpha = 0.65f), LocalBaseSurface.current.copy(alpha = 0.95f)))))
         }
-        style == "Vinyl" -> Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(lerp(scheme.surface, tint, 0.35f), scheme.surface), radius = 1400f)))
-        else -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(scheme.surface, tint, 0.45f), scheme.surface, scheme.surface))))
+        style == "Vinyl" -> Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(lerp(LocalBaseSurface.current, tint, 0.35f), LocalBaseSurface.current), radius = 1400f)))
+        else -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(LocalBaseSurface.current, tint, 0.45f), LocalBaseSurface.current, LocalBaseSurface.current))))
     }
 }
 
@@ -410,15 +417,15 @@ private fun ArtPane(style: String, state: PlayerUi, item: MediaItem, tint: Color
                 Modifier.fillMaxSize().shadow(24.dp, CircleShape, ambientColor = tint, spotColor = tint).clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Color(0xFF2A2A2E), Color(0xFF0E0E10), Color(0xFF1C1C20), Color(0xFF0A0A0C)))),
             )
-            Artwork(item.albumId, item.songUri, item.album, CircleShape, Modifier.fillMaxSize(0.62f).rotate(angle), big = true)
-            Box(Modifier.size(18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface))
+            Artwork(item.artKey, item.songUri, item.album, CircleShape, Modifier.fillMaxSize(0.62f).rotate(angle), big = true)
+            Box(Modifier.size(18.dp).clip(CircleShape).background(LocalBaseSurface.current))
         }
     } else {
         // Art breathes: full size while playing, a little smaller when paused.
         val artScale by animateFloatAsState(if (state.isPlaying) 1f else 0.88f, tween(450), label = "art")
         Box(Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = artScale; scaleY = artScale }.then(swipe)) {
             Artwork(
-                item.albumId, item.songUri, item.album, artShape(1.3f),
+                item.artKey, item.songUri, item.album, artShape(1.3f),
                 Modifier.fillMaxSize().shadow(28.dp, artShape(1.3f), ambientColor = tint, spotColor = tint),
                 big = true,
             )
@@ -541,7 +548,7 @@ private fun QueueList(state: PlayerUi) {
                     .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(item.albumId, item.songUri, item.album, artShape(0.45f), Modifier.size(44.dp))
+                Artwork(item.artKey, item.songUri, item.album, artShape(0.45f), Modifier.size(44.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

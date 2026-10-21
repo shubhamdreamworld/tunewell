@@ -77,8 +77,8 @@ fun HomeScreen(bottomPadding: PaddingValues) {
                 Surface(
                     onClick = { nav.push(Route.Search) },
                     shape = RoundedCornerShape(28.dp),
-                    color = scheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    color = glassOr(scheme.surfaceContainerHigh),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).glassIf(RoundedCornerShape(28.dp)),
                 ) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Search, null, tint = scheme.onSurfaceVariant)
@@ -157,7 +157,7 @@ fun HomeScreen(bottomPadding: PaddingValues) {
 
 @Composable
 private fun QuickTile(title: String, count: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.height(64.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = glassOr(MaterialTheme.colorScheme.surfaceContainer), modifier = modifier.height(64.dp).glassIf(RoundedCornerShape(20.dp))) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(icon, color, Modifier.size(40.dp))
             Spacer(Modifier.width(10.dp))
@@ -182,7 +182,7 @@ private fun SongCarousel(songs: List<Song>) {
                     .padding(4.dp),
             ) {
                 Box {
-                    Artwork(s.albumId, s.uri, s.album, artShape(0.8f), Modifier.size(128.dp))
+                    Artwork(s.artKey, s.uri, s.album, artShape(0.8f), Modifier.size(128.dp))
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.primary),

@@ -119,7 +119,7 @@ fun SongRow(
             }
         } else {
             Box(contentAlignment = Alignment.Center) {
-                Artwork(song.albumId, song.uri, song.album, RoundedCornerShape(12.dp), Modifier.size(52.dp))
+                Artwork(song.artKey, song.uri, song.album, RoundedCornerShape(12.dp), Modifier.size(52.dp))
                 if (isCurrent) {
                     Box(Modifier.size(52.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                         PlayingBars(player.isPlaying, Color.White, Modifier.size(22.dp))
@@ -197,18 +197,18 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 /** 2x2 grid of album covers for a playlist, or a tinted icon when it is empty. */
 @Composable
 fun MosaicArt(songs: List<Song>, title: String, modifier: Modifier = Modifier, corner: Int = 20) {
-    val albums = songs.distinctBy { it.albumId }.take(4)
+    val albums = songs.distinctBy { it.artKey }.take(4)
     val shape = RoundedCornerShape(corner.dp)
     when {
         albums.size >= 4 -> Column(modifier.clip(shape)) {
             for (r in 0..1) Row(Modifier.weight(1f)) {
                 for (c in 0..1) {
                     val s = albums[r * 2 + c]
-                    Artwork(s.albumId, s.uri, s.album, RoundedCornerShape(0.dp), Modifier.weight(1f).fillMaxSize())
+                    Artwork(s.artKey, s.uri, s.album, RoundedCornerShape(0.dp), Modifier.weight(1f).fillMaxSize())
                 }
             }
         }
-        albums.isNotEmpty() -> Artwork(albums[0].albumId, albums[0].uri, albums[0].album, shape, modifier)
+        albums.isNotEmpty() -> Artwork(albums[0].artKey, albums[0].uri, albums[0].album, shape, modifier)
         else -> Artwork(-title.hashCode().toLong() - 1000, null, title, shape, modifier)
     }
 }
@@ -240,7 +240,7 @@ fun GlobalSheets() {
         val song = req.song
         ModalBottomSheet(onDismissRequest = { nav.songSheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(song.albumId, song.uri, song.album, RoundedCornerShape(14.dp), Modifier.size(60.dp))
+                Artwork(song.artKey, song.uri, song.album, RoundedCornerShape(14.dp), Modifier.size(60.dp))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

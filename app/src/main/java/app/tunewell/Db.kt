@@ -39,8 +39,39 @@ data class TagOverrideEntity(
     val album: String?,
 )
 
+/** A song fetched from a free online source; kept for credits (licence, artist, link). */
+@Entity(tableName = "downloads")
+data class DownloadEntity(
+    @PrimaryKey val downloadId: Long,
+    val trackKey: String,
+    val source: String,
+    val title: String,
+    val artist: String,
+    val license: String,
+    val licenseUrl: String?,
+    val pageUrl: String?,
+    val fileName: String,
+    val createdAt: Long,
+    val status: Int,
+)
+
 @Dao
 interface MusicDao {
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
+    fun downloads(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE downloadId = :id")
+    suspend fun download(id: Long): DownloadEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDownload(d: DownloadEntity)
+
+    @Query("UPDATE downloads SET status = :status WHERE downloadId = :id")
+    suspend fun updateDownloadStatus(id: Long, status: Int)
+
+    @Query("DELETE FROM downloads WHERE downloadId = :id")
+    suspend fun deleteDownload(id: Long)
+
     @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE")
     fun playlists(): Flow<List<PlaylistEntity>>
 
@@ -127,8 +158,8 @@ interface MusicDao {
 }
 
 @Database(
-    entities = [PlaylistEntity::class, PlaylistSongEntity::class, FavoriteEntity::class, PlayEntity::class, TagOverrideEntity::class],
-    version = 1,
+    entities = [PlaylistEntity::class, PlaylistSongEntity::class, FavoriteEntity::class, PlayEntity::class, TagOverrideEntity::class, DownloadEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class TunewellDb : RoomDatabase() {
@@ -138,7 +169,19 @@ abstract class TunewellDb : RoomDatabase() {
         @Volatile private var instance: TunewellDb? = null
         fun get(context: Context): TunewellDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TunewellDb::class.java, "tunewell.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
+    }
+}
+
+private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `downloads` (`downloadId` INTEGER NOT NULL, `trackKey` TEXT NOT NULL, " +
+                "`source` TEXT NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `license` TEXT NOT NULL, " +
+                "`licenseUrl` TEXT, `pageUrl` TEXT, `fileName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`status` INTEGER NOT NULL, PRIMARY KEY(`downloadId`))",
+        )
     }
 }

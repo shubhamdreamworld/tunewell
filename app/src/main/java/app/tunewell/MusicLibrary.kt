@@ -32,6 +32,17 @@ data class Song(
     val folderPath: String get() = path.substringBeforeLast('/', "")
     val folderName: String get() = folderPath.substringAfterLast('/').ifEmpty { "Internal storage" }
     val extension: String get() = path.substringAfterLast('.', "").lowercase()
+    /**
+     * Which cover to show. MediaStore files untagged audio under a fake album named after its
+     * folder ("Recordings", "Download"...), so only real tagged albums share artwork; loose
+     * files use their own embedded picture and recordings never borrow another file's art.
+     */
+    val artKey: Long get() = when {
+        kind == SongKind.Recording -> NO_ART
+        kind == SongKind.Music && album != "Unknown album" && !album.equals(folderName, ignoreCase = true) -> albumId
+        else -> -id - 1
+    }
+
     /** Formats Media3 cannot open even with FFmpeg; LibVLC plays these. */
     val needsVlc: Boolean get() = Formats.needsVlc(extension, mimeType)
 }
@@ -187,6 +198,9 @@ object MusicLibrary {
 }
 
 const val EXTRA_ALBUM_ID = "album_id"
+const val EXTRA_ART_KEY = "art_key"
+/** Art key for files that must show the generic placeholder (call and voice recordings). */
+const val NO_ART = Long.MIN_VALUE
 const val EXTRA_NEEDS_VLC = "needs_vlc"
 const val EXTRA_PATH = "path"
 
@@ -200,7 +214,7 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
-            .setArtworkUri(artUri)
+            .setArtworkUri(if (artKey == albumId) artUri else null)
             .setDurationMs(durationMs)
             .setIsPlayable(true)
             .setIsBrowsable(false)
@@ -211,7 +225,7 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
                     else -> MediaMetadata.MEDIA_TYPE_MUSIC
                 },
             )
-            .setExtras(bundleOf(EXTRA_ALBUM_ID to albumId, EXTRA_NEEDS_VLC to needsVlc, EXTRA_PATH to path))
+            .setExtras(bundleOf(EXTRA_ALBUM_ID to albumId, EXTRA_ART_KEY to artKey, EXTRA_NEEDS_VLC to needsVlc, EXTRA_PATH to path))
             .build(),
     )
     .build()

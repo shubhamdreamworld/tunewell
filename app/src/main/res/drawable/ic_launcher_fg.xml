@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Eighth note inside the 66dp safe zone of a 108dp adaptive icon. -->
+<!-- "Tune + well": a water drop holding a sound wave. Fits the 66 dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#FFFFFFFF"
-        android:pathData="M48,32 L72,27 L72,64 A8,8 0 1,1 66,56.3 L66,38 L54,40.5 L54,70 A8,8 0 1,1 48,62.3 Z" />
+        android:pathData="M54,23C54,23 33,46 33,61.5A21,21 0,0 0,75 61.5C75,46 54,23 54,23Z" />
+    <!-- Highlight on the drop's lit side. -->
+    <path android:fillColor="#00000000" android:strokeColor="#66FFFFFF" android:strokeWidth="1.6"
+        android:strokeLineCap="round" android:pathData="M42,55C43,49 46,44 49,40" />
+    <path android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M43,60.5L43,64.5M48.5,55L48.5,70M54,50L54,75M59.5,54L59.5,71M65,59L65,66">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="43" android:startY="50" android:endX="65" android:endY="75">
+                <item android:offset="0" android:color="#FF3A1C8A" />
+                <item android:offset="1" android:color="#FFD9466F" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

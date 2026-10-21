@@ -121,6 +121,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
         item { ChoiceRow("Text size", listOf("0.9", "1.0", "1.15", "1.3"), "%.2f".format(s.textScale).trimEnd('0').let { if (it.endsWith(".")) it + "0" else it }, labels = mapOf("0.9" to "Small", "1.0" to "Default", "1.15" to "Large", "1.3" to "Huge")) { v -> set { it.copy(textScale = v.toFloat()) } } }
         item { SwitchRow("Shape-morphing play button", "Round when paused, squarer while playing", s.morphingPlayButton) { v -> set { it.copy(uiPreset = "Custom", morphingPlayButton = v) } } }
         item { SwitchRow("Home carousels", "Jump back in, recently added, top songs", s.showHomeCarousels) { v -> set { it.copy(uiPreset = "Custom", showHomeCarousels = v) } } }
+        item { SwitchRow("Liquid Glass", "Frosted see-through panels over a flowing colour backdrop", s.liquidGlass) { v -> set { it.copy(uiPreset = "Custom", liquidGlass = v) } } }
 
         // ---- Sound ----
         item { Group("Sound") }
@@ -160,6 +161,16 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
             }
         }
 
+        // ---- Downloads ----
+        item { Group("Downloads") }
+        item { SwitchRow("Download over Wi-Fi only", "Downloads wait for Wi-Fi instead of using mobile data", s.downloadWifiOnly) { v -> set { it.copy(downloadWifiOnly = v) } } }
+        item {
+            Text(
+                "Songs from Discover are saved to ${app.tunewell.online.Downloader.folderPath.removePrefix("/storage/emulated/0/")}, one folder per source. They belong to your phone, so they stay even if you uninstall Tunewell.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+
         // ---- Lyrics ----
         item { Group("Lyrics") }
         item { SwitchRow("Find lyrics online", "Asks lrclib.net when a song has no lyrics of its own. Off = fully offline.", s.onlineLyrics) { v -> set { it.copy(onlineLyrics = v) } } }
@@ -179,7 +190,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
         item { Group("About") }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Text("Tunewell 0.2.0", style = MaterialTheme.typography.titleSmall)
+                Text("Tunewell 0.3.0", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Text("Supported formats", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(Formats.SUMMARY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

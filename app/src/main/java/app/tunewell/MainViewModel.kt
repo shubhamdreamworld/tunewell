@@ -262,6 +262,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Streams tracks from a free online source (Discover tab) without downloading them. */
+    fun playOnline(tracks: List<app.tunewell.online.OnlineTrack>, index: Int) {
+        val c = controller ?: return
+        val playable = tracks.filter { it.fileUrl != null }
+        if (playable.isEmpty()) return
+        val items = playable.map { t ->
+            val uri = Uri.parse(t.fileUrl)
+            MediaItem.Builder()
+                .setMediaId("online:${t.key}")
+                .setUri(uri)
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(t.title)
+                        .setArtist(t.artist)
+                        .setAlbumTitle(t.album ?: t.source.title)
+                        .setArtworkUri(t.artworkUrl?.let(Uri::parse))
+                        .setDurationMs(t.durationMs.takeIf { it > 0 })
+                        .setIsPlayable(true)
+                        .setIsBrowsable(false)
+                        .setExtras(bundleOf(EXTRA_ART_KEY to (-t.key.hashCode().toLong() - 5000), EXTRA_ALBUM_ID to -1L, EXTRA_NEEDS_VLC to false))
+                        .build(),
+                )
+                .build()
+        }
+        c.shuffleModeEnabled = false
+        c.setMediaItems(items, tracks.getOrNull(index)?.let { sel -> playable.indexOf(sel).coerceAtLeast(0) } ?: 0, 0)
+        c.prepare()
+        c.play()
+    }
+
     fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying) c.pause() else {

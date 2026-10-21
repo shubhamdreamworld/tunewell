@@ -2,7 +2,9 @@ package app.tunewell.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Home
@@ -22,6 +24,7 @@ import app.tunewell.Song
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     Home("Home", Icons.Outlined.Home, Icons.Rounded.Home),
     Library("Library", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
+    Discover("Discover", Icons.Outlined.CloudDownload, Icons.Rounded.CloudDownload),
     Playlists("Playlists", Icons.AutoMirrored.Rounded.QueueMusic, Icons.AutoMirrored.Rounded.QueueMusic),
     Settings("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -42,29 +43,32 @@ private object ArtCache {
     fun put(albumId: Long, big: Boolean, bmp: Bitmap?) = (if (big) large else small).put(albumId, Holder(bmp))
 }
 
-suspend fun loadArt(context: Context, albumId: Long, songUri: Uri?, big: Boolean): Bitmap? {
-    ArtCache.get(albumId, big)?.let { return it.bitmap }
+/**
+ * [artKey] is [app.tunewell.Song.artKey]: an album id (shared cover), a negative per-file key
+ * (that file's own embedded picture only) or [app.tunewell.NO_ART] (recordings: placeholder).
+ */
+suspend fun loadArt(context: Context, artKey: Long, songUri: Uri?, big: Boolean): Bitmap? {
+    if (artKey == app.tunewell.NO_ART) return null
+    ArtCache.get(artKey, big)?.let { return it.bitmap }
     val px = if (big) 1024 else 256
     val bmp = withContext(Dispatchers.IO) {
         runCatching {
-            if (Build.VERSION.SDK_INT >= 29 && songUri != null) {
-                // Reads the art embedded in the file, which is what most libraries have.
-                context.contentResolver.loadThumbnail(songUri, Size(px, px), null)
-            } else {
-                context.contentResolver.openInputStream(app.tunewell.albumArtUri(albumId))?.use {
-                    BitmapFactory.decodeStream(it)
-                }
+            when {
+                // Reads the picture embedded in the file itself.
+                Build.VERSION.SDK_INT >= 29 && songUri != null -> context.contentResolver.loadThumbnail(songUri, Size(px, px), null)
+                artKey >= 0 -> context.contentResolver.openInputStream(app.tunewell.albumArtUri(artKey))?.use { BitmapFactory.decodeStream(it) }
+                else -> null
             }
         }.getOrNull()
     }
-    ArtCache.put(albumId, big, bmp)
+    ArtCache.put(artKey, big, bmp)
     return bmp
 }
 
-/** Square-ish art with a tinted placeholder for albums that have none. */
+/** Square-ish art with a tinted placeholder (a mic for recordings) when there is none. */
 @Composable
 fun Artwork(
-    albumId: Long,
+    artKey: Long,
     songUri: Uri?,
     title: String,
     shape: Shape,
@@ -72,21 +76,22 @@ fun Artwork(
     big: Boolean = false,
 ) {
     val context = LocalContext.current
-    val image: ImageBitmap? by produceState(ArtCache.get(albumId, big)?.bitmap?.asImageBitmap(), albumId, big) {
-        value = loadArt(context, albumId, songUri, big)?.asImageBitmap()
+    val image: ImageBitmap? by produceState(ArtCache.get(artKey, big)?.bitmap?.asImageBitmap(), artKey, big) {
+        value = loadArt(context, artKey, songUri, big)?.asImageBitmap()
     }
     Box(modifier.clip(shape), contentAlignment = Alignment.Center) {
         val img = image
         if (img != null) {
             Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            val (a, b) = placeholderColors(title)
+            val recording = artKey == app.tunewell.NO_ART
+            val (a, b) = if (recording) Color(0xFFFF8F00) to Color(0xFFE5376B) else placeholderColors(title)
             Box(
                 Modifier.fillMaxSize().background(Brush.linearGradient(listOf(a, b))),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Rounded.MusicNote, null,
+                    if (recording) Icons.Rounded.Mic else Icons.Rounded.MusicNote, null,
                     tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxSize(0.38f),
                 )
@@ -107,8 +112,8 @@ private val placeholderPairs = listOf(
 fun placeholderColors(seed: String) = placeholderPairs[(seed.hashCode() and 0x7fffffff) % placeholderPairs.size]
 
 /** Dominant colour of the art, used to tint the Now Playing screen. */
-suspend fun artAccent(context: Context, albumId: Long, songUri: Uri?): Color? {
-    val bmp = loadArt(context, albumId, songUri, big = true) ?: return null
+suspend fun artAccent(context: Context, artKey: Long, songUri: Uri?): Color? {
+    val bmp = loadArt(context, artKey, songUri, big = true) ?: return null
     return withContext(Dispatchers.Default) {
         val soft = if (Build.VERSION.SDK_INT >= 26 && bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
         val p = Palette.from(soft).maximumColorCount(16).generate()
