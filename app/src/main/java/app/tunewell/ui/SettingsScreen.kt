@@ -121,7 +121,6 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
         item { ChoiceRow("Text size", listOf("0.9", "1.0", "1.15", "1.3"), "%.2f".format(s.textScale).trimEnd('0').let { if (it.endsWith(".")) it + "0" else it }, labels = mapOf("0.9" to "Small", "1.0" to "Default", "1.15" to "Large", "1.3" to "Huge")) { v -> set { it.copy(textScale = v.toFloat()) } } }
         item { SwitchRow("Shape-morphing play button", "Round when paused, squarer while playing", s.morphingPlayButton) { v -> set { it.copy(uiPreset = "Custom", morphingPlayButton = v) } } }
         item { SwitchRow("Home carousels", "Jump back in, recently added, top songs", s.showHomeCarousels) { v -> set { it.copy(uiPreset = "Custom", showHomeCarousels = v) } } }
-        item { SwitchRow("Liquid Glass", "Frosted see-through panels over a flowing colour backdrop", s.liquidGlass) { v -> set { it.copy(uiPreset = "Custom", liquidGlass = v) } } }
 
         // ---- Sound ----
         item { Group("Sound") }
@@ -149,6 +148,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
             SliderRow("Hide files shorter than", if (s.minDurationSec == 0) "Show everything" else "${s.minDurationSec} s", s.minDurationSec.toFloat(), 0f..60f, steps = 11) { v -> set { it.copy(minDurationSec = v.roundToInt()) } }
         }
         item { NavRow("Refresh library", "Look for new or deleted files now", null) { vm.rescan() } }
+        item { NavRow("Find missing artist names", "Look up songs without an artist in MusicBrainz (free, needs internet)", null) { vm.findMissingArtists() } }
         if (s.blockedFolders.isNotEmpty()) {
             item { Text("Hidden folders", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 20.dp, top = 12.dp)) }
             s.blockedFolders.sorted().forEach { path ->
@@ -190,7 +190,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
         item { Group("About") }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Text("Tunewell 0.3.0", style = MaterialTheme.typography.titleSmall)
+                Text("Tunewell 0.3.1", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Text("Supported formats", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(Formats.SUMMARY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

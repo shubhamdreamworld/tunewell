@@ -87,12 +87,7 @@ import app.tunewell.ui.Tab
 import app.tunewell.ui.TunewellTheme
 import app.tunewell.ui.Artwork
 import app.tunewell.ui.artShape
-import app.tunewell.ui.GlassBackdrop
-import app.tunewell.ui.GlassTabBar
-import app.tunewell.ui.LocalHaze
 import app.tunewell.ui.OnlineScreen
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import app.tunewell.ui.plural
 import androidx.compose.foundation.shape.CircleShape
 
@@ -152,7 +147,7 @@ private fun App() {
     LaunchedEffect(Unit) { if (!granted) askPermissions() }
     LaunchedEffect(granted) { if (granted) vm.startLibrary() }
 
-    // Opaque until the library (and, in Liquid Glass mode, its backdrop) is on screen.
+    // The permission screen sits outside the library and needs its own opaque background.
     Surface(Modifier.fillMaxSize(), color = if (granted) MaterialTheme.colorScheme.surface else app.tunewell.ui.LocalBaseSurface.current) {
         if (!granted) PermissionScreen(askPermissions) else Main()
     }
@@ -199,17 +194,13 @@ private fun Main() {
     // Tab bar (~80 dp) + the phone's own navigation bar, which is taller with 3-button navigation.
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottom = PaddingValues(bottom = (if (hasPlayer) 84.dp else 0.dp) + 88.dp + navInset)
-    val hazeState = remember { HazeState() }
-    val glass = settings.liquidGlass
 
-    CompositionLocalProvider(LocalNav provides nav, LocalHaze provides if (glass) hazeState else null) {
+    CompositionLocalProvider(LocalNav provides nav) {
         Box(Modifier.fillMaxSize()) {
-            if (glass) GlassBackdrop()
             AnimatedContent(
                 targetState = nav.top ?: nav.tab,
                 transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith fadeOut(tween(140)) },
                 label = "page",
-                modifier = if (glass) Modifier.hazeSource(hazeState) else Modifier,
             ) { page ->
                 when (page) {
                     Tab.Home -> HomeScreen(bottom)
@@ -249,7 +240,7 @@ private fun Main() {
                 ) {
                     MiniPlayer(state, onExpand = { nav.playerOpen = true })
                 }
-                if (glass) GlassTabBar(nav) else NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     Tab.entries.forEach { t ->
                         val selected = nav.tab == t && nav.stack.isEmpty()
                         NavigationBarItem(

@@ -86,7 +86,10 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         search()
     }
 
-    private fun sourceIds(s: OnlineUi) = s.source?.let { listOf(it) } ?: SourceId.entries.toList()
+    // A chosen site wins; otherwise a category may limit itself to the sites that suit it.
+    private fun sourceIds(s: OnlineUi) = s.source?.let { listOf(it) }
+        ?: s.genre?.sources?.let { allowed -> SourceId.entries.filter { it in allowed } }
+        ?: SourceId.entries.toList()
 
     /**
      * Each source is asked separately and its results appear as soon as it answers, so one
@@ -102,6 +105,8 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
             ids.map { id ->
                 launch {
                     val r = runCatching { Sources.get(id).search(s.query.trim(), s.genre, 0) }
+                    // A newer search replaced this one: leave the screen to it.
+                    r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
                     perSource[id] = r.getOrDefault(emptyList())
                     val lists = ids.mapNotNull { perSource[it] }
                     val merged = buildList {

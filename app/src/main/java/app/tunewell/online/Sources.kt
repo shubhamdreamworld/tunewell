@@ -45,9 +45,27 @@ enum class SourceId(val title: String, val blurb: String) {
 }
 
 /** Category chips. Each source turns [query] into its own tag/subject search. */
-data class Genre(val label: String, val query: String, val emoji: String)
+data class Genre(
+    val label: String,
+    val query: String,
+    val emoji: String,
+    /** Limit the chip to these sources (null = all). */
+    val sources: Set<SourceId>? = null,
+    /** Internet Archive query used instead of the subject search. */
+    val iaQuery: String? = null,
+    val iaLicense: String? = null,
+)
 
 val Genres = listOf(
+    // Indian 78 rpm records (1930s-50s): public domain in India 60 years after release.
+    Genre(
+        "Old Hindi 78 rpm", "", "📻", sources = setOf(SourceId.InternetArchive),
+        iaQuery = "collection:(78rpm OR georgeblood) AND (subject:(indian) OR subject:(india) OR language:hin OR language:Hindi OR creator:(VintageSense))",
+        iaLicense = "Public domain in India (pre-1965)",
+    ),
+    Genre("Bollywood style", "bollywood hindi indian", "🇮🇳", sources = setOf(SourceId.Jamendo, SourceId.CcMixter, SourceId.InternetArchive)),
+    Genre("Hollywood / English", "english pop", "🎬", sources = setOf(SourceId.Jamendo, SourceId.CcMixter)),
+    Genre("K-pop style", "kpop korean", "🇰🇷", sources = setOf(SourceId.Jamendo, SourceId.CcMixter)),
     Genre("Lo-fi", "lofi", "🎧"),
     Genre("Chill", "chill", "🌊"),
     Genre("Pop", "pop", "🎤"),
@@ -87,7 +105,13 @@ object Sources {
 
     /** Searches several sources at once and interleaves their results. */
     suspend fun searchAll(ids: List<SourceId>, query: String, genre: Genre?, page: Int): Pair<List<OnlineTrack>, List<String>> = coroutineScope {
-        val results = ids.map { id -> async { id to runCatching { get(id).search(query, genre, page) } } }.awaitAll()
+        val results = ids.map { id ->
+            async {
+                val r = runCatching { get(id).search(query, genre, page) }
+                r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+                id to r
+            }
+        }.awaitAll()
         val errors = results.mapNotNull { (id, r) -> r.exceptionOrNull()?.let { "${id.title}: ${it.message ?: "unreachable"}" } }
         val lists = results.map { it.second.getOrDefault(emptyList()) }
         val merged = buildList {
@@ -183,9 +207,11 @@ object InternetArchiveSource : MusicSource {
     override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
         // Only openly licensed audio: CC/public-domain items, plus the Live Music Archive
         // (etree), whose bands allow free sharing of their concert recordings.
-        val parts = mutableListOf("mediatype:audio", "(licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR collection:etree)")
+        // A category can name its own public-domain collection (Indian 78 rpm records).
+        val parts = if (genre?.iaQuery != null) mutableListOf("mediatype:audio", "(${genre.iaQuery})")
+        else mutableListOf("mediatype:audio", "(licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR collection:etree)")
         if (query.isNotBlank()) parts += "(${query.trim()})"
-        if (genre != null) parts += if (genre.query == "live") "collection:etree" else "(subject:(${genre.query}) OR title:(${genre.query}))"
+        if (genre != null && genre.iaQuery == null) parts += if (genre.query == "live") "collection:etree" else "(subject:(${genre.query}) OR title:(${genre.query}))"
         if (query.isBlank() && genre == null) parts += "collection:netlabels"
         parts += "NOT collection:(podcasts OR radioprograms OR audio_bookspoetry OR oldtimeradio)"
         val url = "https://archive.org/advancedsearch.php?q=${enc(parts.joinToString(" AND "))}" +
@@ -199,13 +225,17 @@ object InternetArchiveSource : MusicSource {
             OnlineTrack(
                 key = "ia:$ident",
                 source = id,
-                title = o.optStringOrFirst("title").ifEmpty { ident },
-                artist = o.optStringOrFirst("creator").ifEmpty { "Various artists" },
+                title = prettyIa(o.optStringOrFirst("title").ifEmpty { ident }),
+                artist = prettyIa(o.optStringOrFirst("creator")).ifEmpty { "Various artists" },
                 album = o.optStringOrFirst("title"),
                 durationMs = 0,
                 fileUrl = null,
                 ext = "mp3",
-                license = if (live && o.optString("licenseurl").isBlank()) "Free to share (Live Music Archive)" else licenseFromUrl(o.optString("licenseurl")),
+                license = when {
+                    genre?.iaLicense != null -> genre.iaLicense
+                    live && o.optString("licenseurl").isBlank() -> "Free to share (Live Music Archive)"
+                    else -> licenseFromUrl(o.optString("licenseurl"))
+                },
                 licenseUrl = o.optString("licenseurl").takeIf { it.isNotBlank() },
                 pageUrl = "https://archive.org/details/$ident",
                 artworkUrl = "https://archive.org/services/img/$ident",
@@ -232,8 +262,8 @@ object InternetArchiveSource : MusicSource {
             val name = f.optString("name")
             track.copy(
                 key = "ia:$ident/$name",
-                title = f.optString("title").ifBlank { name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') },
-                artist = f.optString("artist").ifBlank { f.optString("creator").ifBlank { meta?.optStringOrFirst("creator").orEmpty().ifBlank { track.artist } } },
+                title = prettyIa(f.optString("title").ifBlank { name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') }),
+                artist = prettyIa(f.optString("artist").ifBlank { f.optString("creator").ifBlank { meta?.optStringOrFirst("creator").orEmpty().ifBlank { track.artist } } }),
                 album = f.optString("album").ifBlank { track.title },
                 durationMs = (parseLength(f.optString("length")) * 1000).toLong(),
                 fileUrl = "https://archive.org/download/$ident/" + name.split('/').joinToString("/") { enc(it).replace("+", "%20") },
@@ -335,3 +365,10 @@ object WikimediaSource : MusicSource {
             .toList()
     }
 }
+
+/** "www.VintageSense.com-Vintage-Indian-Music-37" -> "Vintage Indian Music 37". */
+private fun prettyIa(s: String): String =
+    s.replace(Regex("""(?i)^(https?://)?www\.[a-z0-9-]+\.[a-z.]+[-_ ]*"""), "")
+        .replace(Regex("""(?i)^www\.([a-z0-9-]+)\.[a-z.]+$"""), "$1")
+        .let { if (' ' !in it && it.count { c -> c == '-' } >= 2) it.replace('-', ' ') else it }
+        .trim()

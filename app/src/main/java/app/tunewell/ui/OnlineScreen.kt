@@ -151,6 +151,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
     var pending by remember { mutableStateOf<List<OnlineTrack>?>(null) }
+    var confirmMany by remember { mutableStateOf<List<OnlineTrack>?>(null) }
 
     LaunchedEffect(Unit) { ovm.messages.collect { vm.message(it) } }
 
@@ -172,6 +173,16 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
         if (tracks.size == 1) ovm.download(tracks[0]) else ovm.downloadAll(tracks)
     }
 
+    confirmMany?.let { many ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmMany = null },
+            title = { Text("Download ${many.size} tracks?") },
+            text = { Text("They will be saved to Music/${Downloader.FOLDER}. Large collections can take a while and use a lot of data.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { startDownload(many); confirmMany = null }) { Text("Download") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmMany = null }) { Text("Cancel") } },
+        )
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding) {
         item {
             Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
@@ -190,6 +201,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
         }
 
         if (tab == 0) {
+            val mainstreamFirst = ui.query.isNotBlank() || ui.genre?.label in setOf("Bollywood style", "Hollywood / English", "K-pop style", "Old Hindi 78 rpm")
             item { SearchControls(ovm, ui.source, ui.query) }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,6 +215,16 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+            if (mainstreamFirst) item {
+                OfficialAppsCard(ui.query.ifBlank {
+                    when (ui.genre?.label) {
+                        "Old Hindi 78 rpm" -> "old hindi songs"
+                        "Hollywood / English" -> "english hits"
+                        "K-pop style" -> "k-pop hits"
+                        else -> "bollywood hits"
+                    }
+                })
             }
             if (ui.results.isNotEmpty() && (ui.pendingSources > 0 || ui.errors.isNotEmpty())) item {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
@@ -242,7 +264,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                         item(key = t.key + "#all") {
                             Row(Modifier.fillMaxWidth().padding(start = 72.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilledTonalButton(onClick = { vm.playOnline(tracks, 0) }, enabled = tracks.isNotEmpty()) { Text("Play all") }
-                                OutlinedButton(onClick = { startDownload(tracks) }, enabled = tracks.isNotEmpty()) { Text("Download all (${tracks.size})") }
+                                OutlinedButton(onClick = { if (tracks.size > 20) confirmMany = tracks else startDownload(tracks) }, enabled = tracks.isNotEmpty()) { Text("Download all (${tracks.size})") }
                             }
                         }
                         tracks.forEachIndexed { i, tr ->
@@ -268,6 +290,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                     }
                 }
             }
+            if (!mainstreamFirst) item { OfficialAppsCard(ui.query.ifBlank { "bollywood hits" }) }
             item { LegalNote() }
         } else {
             if (downloads.isEmpty()) item {
@@ -294,7 +317,7 @@ private fun SearchControls(ovm: OnlineViewModel, source: SourceId?, query: Strin
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Source picker ("download from which site").
         Box {
-            Surface(onClick = { menu = true }, shape = RoundedCornerShape(18.dp), color = glassOr(MaterialTheme.colorScheme.surfaceContainerHigh), modifier = Modifier.fillMaxWidth().glassIf(RoundedCornerShape(18.dp))) {
+            Surface(onClick = { menu = true }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
@@ -438,11 +461,66 @@ private fun DownloadRow(d: DownloadEntity, prog: DownloadProgress?, onCancel: ()
     HorizontalDivider(Modifier.padding(start = 74.dp), color = scheme.outlineVariant.copy(alpha = 0.3f))
 }
 
+/**
+ * Mainstream hits (Bollywood, Hollywood, K-pop...) are only licensed to official services, so
+ * we hand the search to them: they stream legally and most let you save songs offline.
+ * "Buy & keep" stores sell DRM-free files that land in Music and play in Tunewell.
+ */
+private val officialApps = listOf(
+    "JioSaavn" to "https://www.jiosaavn.com/search/%s",
+    "Spotify" to "https://open.spotify.com/search/%s",
+    "YouTube Music" to "https://music.youtube.com/search?q=%s",
+    "Apple Music" to "https://music.apple.com/in/search?term=%s",
+    "Gaana" to "https://gaana.com/search/%s",
+    "Amazon Music" to "https://music.amazon.in/search/%s",
+    "YouTube" to "https://www.youtube.com/results?search_query=%s",
+)
+private val buyStores = listOf(
+    "Bandcamp" to "https://bandcamp.com/search?q=%s&item_type=t",
+    "iTunes" to "https://music.apple.com/in/search?term=%s",
+    "7digital" to "https://www.7digital.com/search?q=%s",
+)
+
+@Composable
+fun OfficialAppsCard(query: String) {
+    val context = LocalContext.current
+    val q = query.trim().ifEmpty { "bollywood hits" }
+    fun open(template: String) {
+        val url = template.format(Uri.encode(q))
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(vertical = 14.dp)) {
+            Text("Bollywood, Hollywood, K-pop & latest hits", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(
+                "These songs are licensed only to official services. Open “$q” in one of them to stream or save offline legally:",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(officialApps, key = { it.first }) { (name, url) ->
+                    androidx.compose.material3.AssistChip(onClick = { open(url) }, label = { Text(name) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)) })
+                }
+            }
+            Text(
+                "Buy & keep (DRM-free files that play in Tunewell):",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            )
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(buyStores, key = { it.first }) { (name, url) ->
+                    androidx.compose.material3.AssistChip(onClick = { open(url) }, label = { Text(name) }, leadingIcon = { Icon(Icons.Rounded.Download, null, Modifier.size(16.dp)) })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LegalNote() {
     Surface(
-        shape = RoundedCornerShape(20.dp), color = glassOr(MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(16.dp).glassIf(RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) {
         Row(Modifier.padding(16.dp)) {
             Icon(Icons.Rounded.Verified, null, tint = MaterialTheme.colorScheme.tertiary)

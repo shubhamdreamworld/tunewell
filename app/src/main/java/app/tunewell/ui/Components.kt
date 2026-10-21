@@ -260,7 +260,7 @@ fun GlobalSheets() {
                 if (req.playlist != null && req.index >= 0) {
                     SheetAction(Icons.Rounded.PlaylistRemove, "Remove from “${req.playlist.name}”") { vm.removeFromPlaylist(req.playlist, req.index); close() }
                 }
-                if (library.albums.any { it.id == song.albumId }) SheetAction(Icons.Rounded.Album, "Go to album") { close(); nav.push(Route.AlbumPage(song.albumId)) }
+                if (library.albumOf(song) != null) SheetAction(Icons.Rounded.Album, "Go to album") { close(); nav.push(Route.AlbumPage(library.albumOf(song)!!.id)) }
                 if (library.artists.any { it.name == song.artist }) SheetAction(Icons.Rounded.Person, "Go to artist") { close(); nav.push(Route.ArtistPage(song.artist)) }
                 SheetAction(Icons.Rounded.Folder, "Open folder") { close(); nav.push(Route.FolderPage(song.folderPath)) }
                 SheetAction(Icons.Rounded.Edit, "Edit song info") { nav.editTags = song; close() }

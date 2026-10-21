@@ -102,19 +102,6 @@ fun TunewellTheme(settings: SettingsState, content: @Composable () -> Unit) {
     }
     if (settings.theme == ThemeMode.Black) scheme = scheme.blackened()
     val base = scheme.surface
-    if (settings.liquidGlass) {
-        // Screens become see-through so the glass backdrop shows; sheets, menus and dialogs
-        // stay mostly opaque so text over moving content remains readable.
-        scheme = scheme.copy(
-            background = Color.Transparent,
-            surface = Color.Transparent,
-            surfaceContainerLowest = scheme.surfaceContainerLowest.copy(alpha = 0.55f),
-            surfaceContainerLow = scheme.surfaceContainerLow.copy(alpha = 0.94f),
-            surfaceContainer = scheme.surfaceContainer.copy(alpha = 0.9f),
-            surfaceContainerHigh = scheme.surfaceContainerHigh.copy(alpha = 0.92f),
-            surfaceContainerHighest = scheme.surfaceContainerHighest.copy(alpha = 0.92f),
-        )
-    }
     androidx.compose.runtime.CompositionLocalProvider(LocalBaseSurface provides base) {
         MaterialTheme(colorScheme = scheme, typography = TunewellType, content = content)
     }

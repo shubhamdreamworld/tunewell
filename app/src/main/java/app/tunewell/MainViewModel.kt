@@ -66,6 +66,7 @@ data class LibraryUi(
 ) {
     val byId: Map<Long, Song> by lazy { songs.associateBy { it.id } }
     val music: List<Song> by lazy { songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other } }
+    fun albumOf(song: Song): Album? = albums.firstOrNull { a -> a.songs.any { it.id == song.id } }
     val voice: List<Song> by lazy { songs.filter { it.kind == SongKind.Recording || it.kind == SongKind.Podcast || it.kind == SongKind.Audiobook } }
 }
 
@@ -418,6 +419,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetTags(song: Song) = viewModelScope.launch { dao.removeOverride(song.id) }
+
+    // ---- missing artist names (MusicBrainz) ----------------------------------------------
+
+    data class TagFixState(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val found: Int = 0)
+
+    private val _tagFix = MutableStateFlow(TagFixState())
+    val tagFix: StateFlow<TagFixState> = _tagFix.asStateFlow()
+    private var tagFixJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Looks up artist (and, for untagged files, album) names for songs that have none.
+     * Results are saved as Tunewell edits, so the files stay untouched and "Reset" undoes it.
+     */
+    fun findMissingArtists() {
+        if (tagFixJob?.isActive == true) return
+        val targets = _library.value.music.filter { it.artist == "Unknown artist" }
+        if (targets.isEmpty()) {
+            localMessages.tryEmit("Every song already has an artist name")
+            return
+        }
+        tagFixJob = viewModelScope.launch {
+            _tagFix.value = TagFixState(true, 0, targets.size, 0)
+            val existing = dao.overridesOnce().associateBy { it.songId }
+            val batch = mutableListOf<TagOverrideEntity>()
+            var found = 0
+            try {
+                targets.forEachIndexed { i, s ->
+                    val r = app.tunewell.online.MetadataLookup.lookup(s.title)
+                    if (r != null) {
+                        found++
+                        val old = existing[s.id]
+                        batch += TagOverrideEntity(s.id, old?.title, r.artist, old?.album ?: if (!s.hasRealAlbum) r.album else null)
+                    }
+                    // Save in small batches so the library refreshes a few times, not 300.
+                    if (batch.size >= 10 || i == targets.lastIndex) {
+                        batch.forEach { dao.upsertOverride(it) }
+                        batch.clear()
+                    }
+                    _tagFix.value = TagFixState(true, i + 1, targets.size, found)
+                }
+                localMessages.tryEmit(if (found == 0) "No matches found online (check your internet connection)" else "Found artist names for $found of ${targets.size} songs")
+            } finally {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { batch.forEach { dao.upsertOverride(it) } }
+                _tagFix.value = _tagFix.value.copy(running = false)
+            }
+        }
+    }
+
+    fun stopFindingArtists() { tagFixJob?.cancel() }
 
     fun blockFolder(path: String) {
         settingsStore.update { it.copy(blockedFolders = it.blockedFolders + path) }

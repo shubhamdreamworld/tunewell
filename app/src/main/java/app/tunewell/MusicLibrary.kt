@@ -26,7 +26,12 @@ data class Song(
     val dateAdded: Long,
     val size: Long,
     val kind: SongKind,
+    /** Album name as MediaStore has it (before any edit made in Tunewell). */
+    val storeAlbum: String = album,
 ) {
+    /** False when MediaStore invented the album from the folder name (untagged files). */
+    val hasRealAlbum: Boolean get() = storeAlbum != "Unknown album" && !storeAlbum.equals(folderName, ignoreCase = true)
+
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = albumArtUri(albumId)
     val folderPath: String get() = path.substringBeforeLast('/', "")
@@ -39,7 +44,7 @@ data class Song(
      */
     val artKey: Long get() = when {
         kind == SongKind.Recording -> NO_ART
-        kind == SongKind.Music && album != "Unknown album" && !album.equals(folderName, ignoreCase = true) -> albumId
+        kind == SongKind.Music && hasRealAlbum -> albumId
         else -> -id - 1
     }
 
@@ -153,6 +158,7 @@ object MusicLibrary {
                         title = o?.title ?: cleanTitle(c.getString(title)?.takeIf { it.isNotBlank() } ?: path.substringAfterLast('/').substringBeforeLast('.')),
                         artist = o?.artist ?: c.getString(artist)?.takeUnless { it.isBlank() || it == "<unknown>" } ?: "Unknown artist",
                         album = o?.album ?: c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
+                        storeAlbum = c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
                         albumId = c.getLong(albumId),
                         durationMs = dur,
                         // MediaStore packs disc number into the thousands: 2005 = disc 2, track 5.
@@ -171,14 +177,20 @@ object MusicLibrary {
 
     /** Untagged files fall back to the file name; drop a leading "001." / "01 - " track prefix. */
     private val trackPrefix = Regex("""^\d{1,3}\s*[.\-_)]\s*""")
-    private fun cleanTitle(raw: String) = raw.replaceFirst(trackPrefix, "").ifBlank { raw }
+    /** Label catalogue codes some stores append, e.g. "Song_INH100018630" or "Song - INH109635280". */
+    private val catalogueCode = Regex("""[\s_\-]+[A-Z]{3}\d{6,}$""")
+    private fun cleanTitle(raw: String) = raw.replaceFirst(trackPrefix, "").replace(catalogueCode, "").replace('_', ' ').trim().ifBlank { raw }
 
     fun albums(songs: List<Song>): List<Album> =
-        songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }.groupBy { it.albumId }.map { (id, list) ->
-            val sorted = list.sortedWith(compareBy({ it.track }, { it.title.lowercase() }))
-            val artist = sorted.map { it.artist }.distinct().singleOrNull() ?: "Various artists"
-            Album(id, sorted.first().album, artist, sorted)
-        }.sortedBy { it.title.lowercase() }
+        songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }
+            // Real tagged albums group by MediaStore id; untagged files (whose MediaStore "album" is
+            // just the folder) group by the album name found or typed in Tunewell, if any.
+            .groupBy { s -> if (s.hasRealAlbum) s.albumId else -(("name:" + s.album.lowercase()).hashCode().toLong() and 0xffffffffL) - 1 }
+            .map { (id, list) ->
+                val sorted = list.sortedWith(compareBy({ it.track }, { it.title.lowercase() }))
+                val artist = sorted.map { it.artist }.distinct().singleOrNull() ?: "Various artists"
+                Album(id, sorted.first().album, artist, sorted)
+            }.sortedBy { it.title.lowercase() }
 
     fun artists(songs: List<Song>): List<Artist> =
         songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }.groupBy { it.artist }.map { (name, list) ->

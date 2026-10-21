@@ -41,7 +41,7 @@ service died. Verified on an API 34 emulator with the screen off, battery unplug
 - **Everywhere:** media notification, lock screen, 4x1 home-screen widget, Android Auto browsing
 - **Edit song info** (stored in Tunewell, file untouched), song details, share
 - **Backup & restore** of playlists, favourites, edits and settings
-- **Customise the UI:** presets (Liquid Glass, Expressive, Classic, Minimal, Vinyl) plus theme (system/light/dark/AMOLED),
+- **Customise the UI:** presets (Expressive, Classic, Minimal, Vinyl) plus theme (system/light/dark/AMOLED),
   Material You or accent colour, Now Playing style (gradient/blur/vinyl), artwork corners,
   album grid/list and columns, floating/docked mini player, start tab, text size, play-button morph
 

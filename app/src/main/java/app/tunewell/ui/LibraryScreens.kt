@@ -195,6 +195,7 @@ private fun SongsTab(songs: List<Song>, bottomPadding: PaddingValues, showTip: B
                 }
             }
         }
+        if (!voice) item(key = "artists") { MissingArtistsCard(songs) }
         item(key = "header") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = { vm.play(sorted, shuffle = true) }) {
@@ -451,5 +452,42 @@ fun PlaylistMenuItems(playlist: PlaylistUi, close: () -> Unit) {
 fun FolderArt(modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.Folder, null, Modifier.fillMaxSize(0.4f), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+/** Offers to look up names for songs whose files carry no artist tag. */
+@Composable
+fun MissingArtistsCard(songs: List<Song>) {
+    val vm = LocalVm.current
+    val fix by vm.tagFix.collectAsState()
+    val missing = remember(songs) { songs.count { it.artist == "Unknown artist" } }
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    if ((missing == 0 && !fix.running) || hidden) return
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                if (fix.running) "Finding artist names… ${fix.done}/${fix.total}" else if (missing == 1) "1 song has no artist name" else "$missing songs have no artist name",
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Spacer(Modifier.height(4.dp))
+            if (fix.running) {
+                androidx.compose.material3.LinearProgressIndicator(progress = { if (fix.total > 0) fix.done / fix.total.toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
+                Text("${fix.found} found so far · about ${(fix.total - fix.done) * 2 / 60 + 1} min left", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                TextButton(onClick = vm::stopFindingArtists) { Text("Stop") }
+            } else {
+                Text(
+                    "Their files only contain a title. Tunewell can look the names up in MusicBrainz, the free music database (needs internet; your files aren't changed).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Row {
+                    TextButton(onClick = vm::findMissingArtists) { Text("Find names") }
+                    TextButton(onClick = { hidden = true }) { Text("Not now") }
+                }
+            }
+        }
     }
 }

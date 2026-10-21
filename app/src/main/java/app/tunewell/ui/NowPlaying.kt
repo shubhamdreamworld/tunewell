@@ -143,18 +143,12 @@ fun MiniPlayer(state: PlayerUi, onExpand: () -> Unit, modifier: Modifier = Modif
     val docked = settings.miniStyle == "Docked"
     var dragX by remember { mutableFloatStateOf(0f) }
     val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-    val glass = settings.liquidGlass
     Surface(
-        color = when {
-            glass -> Color.Transparent
-            docked -> MaterialTheme.colorScheme.surfaceContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        shape = if (docked && !glass) RoundedCornerShape(0.dp) else RoundedCornerShape(26.dp),
-        shadowElevation = if (docked || glass) 0.dp else 8.dp,
+        color = if (docked) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = if (docked) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp),
+        shadowElevation = if (docked) 0.dp else 8.dp,
         modifier = modifier
-            .then(if (docked && !glass) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-            .then(if (glass) Modifier.glass(RoundedCornerShape(26.dp), blur = true) else Modifier)
+            .then(if (docked) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
             .fillMaxWidth()
             .offset { IntOffset((dragX / 3).roundToInt(), 0) }
             .pointerInput(Unit) {
@@ -253,7 +247,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
                     DropdownMenu(menu, { menu = false }) {
                         if (song != null) {
                             DropdownMenuItem(text = { Text("Add to playlist") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) }, onClick = { menu = false; nav.addToPlaylist = listOf(song) })
-                            if (library.albums.any { it.id == song.albumId }) DropdownMenuItem(text = { Text("Go to album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { menu = false; nav.push(Route.AlbumPage(song.albumId)) })
+                            if (library.albumOf(song) != null) DropdownMenuItem(text = { Text("Go to album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { menu = false; nav.push(Route.AlbumPage(library.albumOf(song)!!.id)) })
                             if (library.artists.any { it.name == song.artist }) DropdownMenuItem(text = { Text("Go to artist") }, leadingIcon = { Icon(Icons.Rounded.Person, null) }, onClick = { menu = false; nav.push(Route.ArtistPage(song.artist)) })
                             DropdownMenuItem(text = { Text("Edit song info") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; nav.editTags = song })
                             DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(Icons.Rounded.Info, null) }, onClick = { menu = false; nav.details = song })
@@ -337,7 +331,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
             Spacer(Modifier.height(14.dp))
 
             // Bottom tools: speed, sleep, lyrics, queue.
-            Surface(shape = RoundedCornerShape(24.dp), color = glassOr(scheme.surfaceContainerHigh.copy(alpha = 0.7f)), modifier = Modifier.fillMaxWidth().glassIf(RoundedCornerShape(24.dp))) {
+            Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val speedLabel = if (state.speed != 1f) "%.2f".format(state.speed).trimEnd('0').trimEnd('.') + "×" else "Speed"
                     ToolButton(Icons.Rounded.Speed, speedLabel, state.speed != 1f || state.pitch != 1f, tint) { showSpeed = true }
