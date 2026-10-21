@@ -2,6 +2,7 @@ package app.tunewell.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -10,57 +11,95 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import app.tunewell.SettingsState
+import app.tunewell.ThemeMode
 
-private val Violet = Color(0xFF6D4AFF)
-private val Rose = Color(0xFFFF5E8A)
-
-private val DarkFallback = darkColorScheme(
-    primary = Color(0xFFC9BEFF),
-    onPrimary = Color(0xFF2A1478),
-    primaryContainer = Color(0xFF4B2FD6),
-    onPrimaryContainer = Color(0xFFE6DEFF),
-    secondary = Color(0xFFFFB1C4),
-    secondaryContainer = Color(0xFF6E2440),
-    tertiary = Rose,
-    background = Color(0xFF101014),
-    surface = Color(0xFF101014),
-    surfaceContainer = Color(0xFF1C1B22),
-    surfaceContainerHigh = Color(0xFF26252D),
-    surfaceContainerHighest = Color(0xFF312F38),
+val AccentChoices = listOf(
+    0xFF6D4AFF, // violet
+    0xFFFF5E8A, // rose
+    0xFF00A884, // green
+    0xFF1E88E5, // blue
+    0xFFFF8F00, // amber
+    0xFFE53935, // red
+    0xFF00ACC1, // cyan
+    0xFF8D6E63, // mocha
 )
 
-private val LightFallback = lightColorScheme(
-    primary = Violet,
-    primaryContainer = Color(0xFFE6DEFF),
-    onPrimaryContainer = Color(0xFF1D0761),
-    secondary = Color(0xFFB0285A),
-    secondaryContainer = Color(0xFFFFD9E1),
-    tertiary = Rose,
+private fun seeded(seed: Color, dark: Boolean): ColorScheme {
+    val tertiary = Color(0xFFFF5E8A)
+    return if (dark) darkColorScheme(
+        primary = lerp(seed, Color.White, 0.55f),
+        onPrimary = lerp(seed, Color.Black, 0.7f),
+        primaryContainer = lerp(seed, Color.Black, 0.45f),
+        onPrimaryContainer = lerp(seed, Color.White, 0.85f),
+        secondary = lerp(seed, Color.White, 0.65f),
+        secondaryContainer = lerp(lerp(seed, Color(0xFF808080), 0.5f), Color.Black, 0.55f),
+        onSecondaryContainer = lerp(seed, Color.White, 0.88f),
+        tertiary = lerp(tertiary, Color.White, 0.4f),
+        background = Color(0xFF111116),
+        surface = Color(0xFF111116),
+        surfaceContainerLowest = Color(0xFF0B0B0F),
+        surfaceContainerLow = Color(0xFF17171D),
+        surfaceContainer = lerp(Color(0xFF1C1B22), seed, 0.04f),
+        surfaceContainerHigh = lerp(Color(0xFF26252D), seed, 0.05f),
+        surfaceContainerHighest = lerp(Color(0xFF312F38), seed, 0.06f),
+        surfaceVariant = Color(0xFF2B2A32),
+    ) else lightColorScheme(
+        primary = lerp(seed, Color.Black, 0.1f),
+        primaryContainer = lerp(seed, Color.White, 0.8f),
+        onPrimaryContainer = lerp(seed, Color.Black, 0.7f),
+        secondary = lerp(seed, Color(0xFF555555), 0.4f),
+        secondaryContainer = lerp(seed, Color.White, 0.86f),
+        onSecondaryContainer = lerp(seed, Color.Black, 0.72f),
+        tertiary = tertiary,
+        surfaceContainer = lerp(Color(0xFFF3F1F6), seed, 0.03f),
+        surfaceContainerHigh = lerp(Color(0xFFECEAF0), seed, 0.04f),
+        surfaceContainerHighest = lerp(Color(0xFFE6E4EA), seed, 0.05f),
+    )
+}
+
+private fun ColorScheme.blackened() = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF080808),
+    surfaceContainer = Color(0xFF0F0F12),
+    surfaceContainerHigh = Color(0xFF17171B),
+    surfaceContainerHighest = Color(0xFF202025),
 )
 
 private val TunewellType = Typography().run {
     copy(
+        displaySmall = displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
         headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
         headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
         titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold),
         labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
     )
 }
 
-/** Material You: follows the wallpaper on Android 12+, a violet/rose brand palette before that. */
+/** Material You on Android 12+ (or a chosen accent), with light, dark and pure-black modes. */
 @Composable
-fun TunewellTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkFallback
-        else -> LightFallback
+fun TunewellTheme(settings: SettingsState, content: @Composable () -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (settings.theme) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark, ThemeMode.Black -> true
     }
+    val context = LocalContext.current
+    var scheme = when {
+        settings.dynamicColor && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> seeded(Color(settings.accent), dark)
+    }
+    if (settings.theme == ThemeMode.Black) scheme = scheme.blackened()
     MaterialTheme(colorScheme = scheme, typography = TunewellType, content = content)
 }

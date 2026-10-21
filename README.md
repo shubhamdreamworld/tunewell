@@ -1,43 +1,60 @@
 # Tunewell
 
-Offline music player for Android (8.0+). Kotlin, Jetpack Compose, Material 3 / Material You, Media3 ExoPlayer.
+Offline music & audio player for Android (8.0+). Kotlin, Jetpack Compose, Material 3 / Material You,
+Media3 ExoPlayer + FFmpeg + LibVLC.
 
-## Design research (Oct 2026)
+## Formats
 
-| Project | What we took from it |
+| Engine | Formats |
 |---|---|
-| [Auxio](https://github.com/OxygenCobalt/Auxio) | MediaStore library, gapless playback, playback state persistence, "simple and rational" UI |
-| [Gramophone](https://github.com/AkaneTan/Gramophone) | Media3 + Material 3 with Monet dynamic color, min song length filter, system codecs only (small APK) |
-| [PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer) | Compose + MVVM/StateFlow, colours pulled from album art |
-| [Rhythm](https://github.com/cromaguy/Rhythm) | Material 3 Expressive: shape-morphing play button, big rounded art |
-| [Retro Music](https://github.com/RetroMusicPlayer/RetroMusicPlayer) | Now-playing layout, sleep timer, queue editing |
-| [Media3 background playback guide](https://developer.android.com/media/media3/session/background-playback) | Service + session setup |
+| Phone decoders (Media3) | MP3, AAC/M4A, OGG Vorbis, Opus, FLAC, WAV, AMR, 3GP, WebM/MKA |
+| FFmpeg (`org.jellyfin.media3:media3-ffmpeg-decoder`) | ALAC, AC-3/E-AC-3, DTS, TrueHD, A-law/μ-law PCM, and any codec the phone lacks |
+| LibVLC (`org.videolan.android:libvlc-all`) | WMA, APE, WavPack, DSD (DSF/DFF), AIFF, TTA, Musepack, RealAudio, Speex, CAF |
+
+LibVLC files are played through `VlcBridge`: ExoPlayer plays a silent stand-in of the same
+length so the queue, notification, lock screen, audio focus and seek bar keep working, while
+VLC plays the real audio in sync (VLC's clock leads). The length is corrected once VLC opens
+the file, because MediaStore reports 0 ms for these formats.
 
 ## Background playback (screen off)
 
-`PlaybackService` is a Media3 `MediaSessionService`:
-
-- runs as a `mediaPlayback` foreground service with a media notification + lock-screen controls;
-- `WAKE_MODE_LOCAL` holds a partial wake lock while playing so the CPU keeps decoding in Doze;
-- handles audio focus (calls, other apps) and pauses when headphones are unplugged;
-- saves queue/position/shuffle/repeat and restores them on start; `MediaButtonReceiver` +
-  `onPlaybackResumption` let a Bluetooth play button resume after the service died;
-- a sleep timer runs inside the service, so it fires with the app closed.
-
-Verified on an API 34 emulator: screen off + battery unplugged + `dumpsys deviceidle force-idle`
-→ playback kept advancing, service foreground (`types=2`), `ExoPlayer:WakeLockManager` held.
-
-Some OEM skins (OPPO/Realme/Xiaomi/Vivo) still kill background apps; the Songs tab shows a
-one-time card to whitelist Tunewell from battery optimisation.
+`PlaybackService` is a Media3 `MediaLibraryService`: `mediaPlayback` foreground service, partial
+wake lock while playing, audio focus, pause on unplug. Queue/position/shuffle/repeat are saved;
+`MediaButtonReceiver` + `onPlaybackResumption` resume from a headset or the widget after the
+service died. Verified on an API 34 emulator with the screen off, battery unplugged and
+`dumpsys deviceidle force-idle`.
 
 ## Features
 
-Songs / Albums / Artists tabs, search, sort (A–Z, recent, artist), album and artist pages,
-shuffle/play all, play next / add to queue, swipeable floating mini player, full-screen player
-tinted from the album art, queue sheet (jump, remove, move up), repeat/shuffle, sleep timer.
+- **Library:** Home (shuffle-all, quick tiles, carousels), Songs/Albums/Artists/Folders/Voice tabs, search,
+  sort, album/artist/folder pages, auto-refresh when files change, hide folders, minimum length filter
+- **Voice & long audio:** voice notes, call/voice recordings, podcasts, audiobooks; speed & pitch,
+  skip silence, ±10 s buttons, resume position in long files
+- **Playlists:** create/rename/delete/reorder, add from anywhere, M3U import/export; smart lists
+  (Favourites, Most played, Recently played, Recently added)
+- **Sound:** built-in equalizer with presets, bass boost, virtualizer, system-EQ hand-off,
+  ReplayGain volume levelling with pre-amp
+- **Lyrics:** embedded (ID3 USLT, Vorbis LYRICS), `.lrc` next to the file, optional lrclib.net lookup;
+  synced view with highlight, auto-scroll and tap-to-seek
+- **Robustness:** unplayable files are skipped with a message; resume when headphones reconnect;
+  "Open with Tunewell" / share target for any audio file
+- **Everywhere:** media notification, lock screen, 4x1 home-screen widget, Android Auto browsing
+- **Edit song info** (stored in Tunewell, file untouched), song details, share
+- **Backup & restore** of playlists, favourites, edits and settings
+- **Customise the UI:** presets (Expressive, Classic, Minimal, Vinyl) plus theme (system/light/dark/AMOLED),
+  Material You or accent colour, Now Playing style (gradient/blur/vinyl), artwork corners,
+  album grid/list and columns, floating/docked mini player, start tab, text size, play-button morph
+
+## Design research (Oct 2026)
+
+Auxio, Gramophone, PixelPlayer, Rhythm, Retro Music; Media3 background-playback and
+supported-formats guides.
 
 ## Build
 
 ```
-JAVA_HOME=/d/tools/jdk17 ./gradlew :app:assembleDebug
+JAVA_HOME=/d/tools/jdk17 ./gradlew :app:assembleDebug     # x86_64 + arm64 only
+JAVA_HOME=/d/tools/jdk17 ./gradlew :app:assembleRelease   # one APK per CPU (arm64, armv7, x86_64)
 ```
+
+Licences: Jellyfin's FFmpeg decoder is GPL-3.0, so a distributed Tunewell build is GPL-3.0. LibVLC is LGPL-2.1.

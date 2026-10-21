@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -12,15 +13,29 @@ android {
         applicationId = "app.tunewell"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    // LibVLC + FFmpeg are native: one APK per CPU keeps each download far smaller than one fat APK.
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { it.contains("Release") }
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     buildTypes {
+        debug {
+            // Emulator (x86_64) + modern phones (arm64) only, to keep debug installs quick.
+            if (!gradle.startParameter.taskNames.any { it.contains("Release") }) ndk { abiFilters += listOf("x86_64", "arm64-v8a") }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // No release keystore yet: sign with the debug key so the APK installs.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -53,4 +68,9 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
+    implementation(libs.media3.ffmpeg.decoder)
+    implementation(libs.libvlc)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 }

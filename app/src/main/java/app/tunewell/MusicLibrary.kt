@@ -11,6 +11,8 @@ import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+enum class SongKind { Music, Recording, Podcast, Audiobook, Other }
+
 data class Song(
     val id: Long,
     val title: String,
@@ -19,11 +21,19 @@ data class Song(
     val albumId: Long,
     val durationMs: Long,
     val track: Int,
-    val folder: String,
+    val path: String,
+    val mimeType: String,
     val dateAdded: Long,
+    val size: Long,
+    val kind: SongKind,
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = albumArtUri(albumId)
+    val folderPath: String get() = path.substringBeforeLast('/', "")
+    val folderName: String get() = folderPath.substringAfterLast('/').ifEmpty { "Internal storage" }
+    val extension: String get() = path.substringAfterLast('.', "").lowercase()
+    /** Formats Media3 cannot open even with FFmpeg; LibVLC plays these. */
+    val needsVlc: Boolean get() = Formats.needsVlc(extension, mimeType)
 }
 
 data class Album(val id: Long, val title: String, val artist: String, val songs: List<Song>) {
@@ -32,86 +42,159 @@ data class Album(val id: Long, val title: String, val artist: String, val songs:
 
 data class Artist(val name: String, val songs: List<Song>, val albumCount: Int)
 
+data class Folder(val path: String, val name: String, val songs: List<Song>)
+
 fun albumArtUri(albumId: Long): Uri =
     ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
 
-/** Reads the device's music through MediaStore, the same source Auxio and Gramophone use. */
+object Formats {
+    /** Containers Media3's extractors cannot read. */
+    private val vlcExtensions = setOf("wma", "asf", "ape", "wv", "dsf", "dff", "tta", "mpc", "mp+", "aif", "aiff", "aifc", "ra", "rm", "spx", "ac4", "shn", "tak", "ofr", "caf")
+    private val vlcMimes = setOf("audio/x-ms-wma", "audio/x-ape", "audio/ape", "audio/x-wavpack", "audio/x-dsf", "audio/x-dff", "audio/dsd", "audio/x-aiff", "audio/aiff", "audio/x-musepack", "audio/x-tta", "audio/x-pn-realaudio")
+
+    fun needsVlc(ext: String, mime: String?): Boolean = ext in vlcExtensions || mime?.lowercase() in vlcMimes
+
+    /** Shown in Settings → About formats. */
+    const val SUMMARY =
+        "Built in: MP3, AAC, M4A, OGG Vorbis, Opus, FLAC, WAV, AMR, 3GP, WebM/MKA.\n" +
+            "FFmpeg: ALAC, Dolby AC-3/E-AC-3, DTS, TrueHD, A-law/μ-law PCM, and any codec the phone lacks.\n" +
+            "LibVLC: WMA, APE, WavPack, DSD (DSF/DFF), AIFF, TTA, Musepack, RealAudio, Speex, CAF."
+}
+
+/** Reads the device's audio through MediaStore, the same source Auxio and Gramophone use. */
 object MusicLibrary {
 
-    /** Clips shorter than this are ringtones, voice notes and app sounds, not music. */
-    private const val MIN_DURATION_MS = 30_000L
+    suspend fun loadSongs(context: Context, settings: SettingsState, overrides: Map<Long, TagOverrideEntity> = emptyMap()): List<Song> =
+        withContext(Dispatchers.IO) {
+            val cols = buildList {
+                add(MediaStore.Audio.Media._ID)
+                add(MediaStore.Audio.Media.TITLE)
+                add(MediaStore.Audio.Media.ARTIST)
+                add(MediaStore.Audio.Media.ALBUM)
+                add(MediaStore.Audio.Media.ALBUM_ID)
+                add(MediaStore.Audio.Media.DURATION)
+                add(MediaStore.Audio.Media.TRACK)
+                add(MediaStore.Audio.Media.DATA)
+                add(MediaStore.Audio.Media.MIME_TYPE)
+                add(MediaStore.Audio.Media.DATE_ADDED)
+                add(MediaStore.Audio.Media.SIZE)
+                add(MediaStore.Audio.Media.IS_MUSIC)
+                add(MediaStore.Audio.Media.IS_PODCAST)
+                add(MediaStore.Audio.Media.IS_RINGTONE)
+                add(MediaStore.Audio.Media.IS_NOTIFICATION)
+                add(MediaStore.Audio.Media.IS_ALARM)
+                if (Build.VERSION.SDK_INT >= 29) add(MediaStore.Audio.Media.IS_AUDIOBOOK)
+                if (Build.VERSION.SDK_INT >= 31) add(MediaStore.Audio.Media.IS_RECORDING)
+            }.toTypedArray()
+            val songs = ArrayList<Song>()
+            val minMs = settings.minDurationSec * 1000L
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, null, null,
+                "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
+            )?.use { c ->
+                fun idx(name: String) = c.getColumnIndex(name)
+                val id = idx(MediaStore.Audio.Media._ID)
+                val title = idx(MediaStore.Audio.Media.TITLE)
+                val artist = idx(MediaStore.Audio.Media.ARTIST)
+                val album = idx(MediaStore.Audio.Media.ALBUM)
+                val albumId = idx(MediaStore.Audio.Media.ALBUM_ID)
+                val duration = idx(MediaStore.Audio.Media.DURATION)
+                val track = idx(MediaStore.Audio.Media.TRACK)
+                val data = idx(MediaStore.Audio.Media.DATA)
+                val mime = idx(MediaStore.Audio.Media.MIME_TYPE)
+                val added = idx(MediaStore.Audio.Media.DATE_ADDED)
+                val size = idx(MediaStore.Audio.Media.SIZE)
+                val isMusic = idx(MediaStore.Audio.Media.IS_MUSIC)
+                val isPodcast = idx(MediaStore.Audio.Media.IS_PODCAST)
+                val isRingtone = idx(MediaStore.Audio.Media.IS_RINGTONE)
+                val isNotification = idx(MediaStore.Audio.Media.IS_NOTIFICATION)
+                val isAlarm = idx(MediaStore.Audio.Media.IS_ALARM)
+                val isBook = idx("is_audiobook")
+                val isRecording = idx("is_recording")
+                fun flag(i: Int) = i >= 0 && c.getInt(i) != 0
 
-    suspend fun loadSongs(context: Context): List<Song> = withContext(Dispatchers.IO) {
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.DATE_ADDED,
-        )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
-        val songs = ArrayList<Song>()
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection,
-            arrayOf(MIN_DURATION_MS.toString()), "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
-        )?.use { c ->
-            val id = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val title = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artist = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val album = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val albumId = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-            val duration = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val track = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
-            val data = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-            val added = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
-            while (c.moveToNext()) {
-                val path = c.getString(data).orEmpty()
-                songs += Song(
-                    id = c.getLong(id),
-                    title = cleanTitle(c.getString(title)?.takeIf { it.isNotBlank() } ?: path.substringAfterLast('/')),
-                    artist = c.getString(artist)?.takeUnless { it.isBlank() || it == "<unknown>" } ?: "Unknown artist",
-                    album = c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
-                    albumId = c.getLong(albumId),
-                    durationMs = c.getLong(duration),
-                    // MediaStore packs disc number into the thousands: 2005 = disc 2, track 5.
-                    track = c.getInt(track),
-                    folder = path.substringBeforeLast('/', "").substringAfterLast('/'),
-                    dateAdded = c.getLong(added),
-                )
+                while (c.moveToNext()) {
+                    if (flag(isRingtone) || flag(isNotification) || flag(isAlarm)) continue
+                    val path = c.getString(data).orEmpty()
+                    val mimeType = c.getString(mime).orEmpty()
+                    val ext = path.substringAfterLast('.', "").lowercase()
+                    val dur = c.getLong(duration)
+                    // MediaStore cannot read the length of WMA/APE/DSD files, so they report 0.
+                    if (dur < minMs && !(dur == 0L && Formats.needsVlc(ext, mimeType))) continue
+                    val folder = path.substringBeforeLast('/', "")
+                    if (settings.blockedFolders.any { folder == it || folder.startsWith("$it/") }) continue
+
+                    val lowerPath = path.lowercase()
+                    val kind = when {
+                        flag(isRecording) || "/recordings/" in lowerPath || "/call" in lowerPath ||
+                            "voice notes" in lowerPath || "whatsapp voice" in lowerPath || ext == "amr" -> SongKind.Recording
+                        flag(isPodcast) || "/podcasts/" in lowerPath -> SongKind.Podcast
+                        flag(isBook) || "/audiobooks/" in lowerPath -> SongKind.Audiobook
+                        flag(isMusic) -> SongKind.Music
+                        else -> SongKind.Other
+                    }
+                    if (!settings.includeVoice && kind != SongKind.Music) continue
+
+                    val songId = c.getLong(id)
+                    val o = overrides[songId]
+                    songs += Song(
+                        id = songId,
+                        title = o?.title ?: cleanTitle(c.getString(title)?.takeIf { it.isNotBlank() } ?: path.substringAfterLast('/').substringBeforeLast('.')),
+                        artist = o?.artist ?: c.getString(artist)?.takeUnless { it.isBlank() || it == "<unknown>" } ?: "Unknown artist",
+                        album = o?.album ?: c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
+                        albumId = c.getLong(albumId),
+                        durationMs = dur,
+                        // MediaStore packs disc number into the thousands: 2005 = disc 2, track 5.
+                        track = c.getInt(track),
+                        path = path,
+                        mimeType = mimeType,
+                        dateAdded = c.getLong(added),
+                        size = if (size >= 0) c.getLong(size) else 0,
+                        kind = kind,
+                    )
+                }
             }
+            songs.sortBy { it.title.lowercase() }
+            songs
         }
-        songs
-    }
 
     /** Untagged files fall back to the file name; drop a leading "001." / "01 - " track prefix. */
     private val trackPrefix = Regex("""^\d{1,3}\s*[.\-_)]\s*""")
     private fun cleanTitle(raw: String) = raw.replaceFirst(trackPrefix, "").ifBlank { raw }
 
     fun albums(songs: List<Song>): List<Album> =
-        songs.groupBy { it.albumId }.map { (id, list) ->
+        songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }.groupBy { it.albumId }.map { (id, list) ->
             val sorted = list.sortedWith(compareBy({ it.track }, { it.title.lowercase() }))
             val artist = sorted.map { it.artist }.distinct().singleOrNull() ?: "Various artists"
             Album(id, sorted.first().album, artist, sorted)
         }.sortedBy { it.title.lowercase() }
 
     fun artists(songs: List<Song>): List<Artist> =
-        songs.groupBy { it.artist }.map { (name, list) ->
+        songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }.groupBy { it.artist }.map { (name, list) ->
             Artist(name, list.sortedBy { it.title.lowercase() }, list.map { it.albumId }.distinct().size)
         }.sortedBy { it.name.lowercase() }
 
+    fun folders(songs: List<Song>): List<Folder> =
+        songs.groupBy { it.folderPath }.map { (path, list) ->
+            Folder(path, list.first().folderName, list.sortedBy { it.path.substringAfterLast('/').lowercase() })
+        }.sortedBy { it.name.lowercase() }
+
     suspend fun songsById(context: Context, ids: List<Long>): List<Song> {
-        val byId = loadSongs(context).associateBy { it.id }
+        val all = loadSongs(context, Settings.get(context).value.copy(minDurationSec = 0, includeVoice = true, blockedFolders = emptySet()))
+        val byId = all.associateBy { it.id }
         return ids.mapNotNull { byId[it] }
     }
 }
 
+const val EXTRA_ALBUM_ID = "album_id"
+const val EXTRA_NEEDS_VLC = "needs_vlc"
+const val EXTRA_PATH = "path"
+
 fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id.toString())
     .setUri(uri)
+    .setMimeType(mimeType.ifEmpty { null })
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
@@ -121,13 +204,17 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setDurationMs(durationMs)
             .setIsPlayable(true)
             .setIsBrowsable(false)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-            .setExtras(bundleOf(EXTRA_ALBUM_ID to albumId))
+            .setMediaType(
+                when (kind) {
+                    SongKind.Podcast -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
+                    SongKind.Audiobook -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
+                    else -> MediaMetadata.MEDIA_TYPE_MUSIC
+                },
+            )
+            .setExtras(bundleOf(EXTRA_ALBUM_ID to albumId, EXTRA_NEEDS_VLC to needsVlc, EXTRA_PATH to path))
             .build(),
     )
     .build()
-
-const val EXTRA_ALBUM_ID = "album_id"
 
 fun audioPermission(): String =
     if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
