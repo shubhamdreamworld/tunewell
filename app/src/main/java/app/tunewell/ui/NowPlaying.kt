@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
@@ -250,6 +251,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
                             if (library.albumOf(song) != null) DropdownMenuItem(text = { Text("Go to album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { menu = false; nav.push(Route.AlbumPage(library.albumOf(song)!!.id)) })
                             if (library.artists.any { it.name == song.artist }) DropdownMenuItem(text = { Text("Go to artist") }, leadingIcon = { Icon(Icons.Rounded.Person, null) }, onClick = { menu = false; nav.push(Route.ArtistPage(song.artist)) })
                             DropdownMenuItem(text = { Text("Edit song info") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; nav.editTags = song })
+                            DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; shareSongs(context, listOf(song)) })
                             DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(Icons.Rounded.Info, null) }, onClick = { menu = false; nav.details = song })
                         }
                         DropdownMenuItem(text = { Text("Equalizer") }, leadingIcon = { Icon(Icons.Rounded.Tune, null) }, onClick = { menu = false; nav.push(Route.Equalizer) })

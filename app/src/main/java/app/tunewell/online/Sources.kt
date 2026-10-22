@@ -40,7 +40,6 @@ data class OnlineTrack(
 enum class SourceId(val title: String, val blurb: String) {
     Jamendo("Jamendo", "600k+ songs by independent artists · Creative Commons"),
     InternetArchive("Internet Archive", "Netlabels, live concerts, Indian classical, public-domain records"),
-    CcMixter("ccMixter", "Lo-fi, instrumentals, remixes · Creative Commons"),
     Wikimedia("Wikimedia Commons", "Classical, folk & historic public-domain recordings"),
 }
 
@@ -63,9 +62,9 @@ val Genres = listOf(
         iaQuery = "collection:(78rpm OR georgeblood) AND (subject:(indian) OR subject:(india) OR language:hin OR language:Hindi OR creator:(VintageSense))",
         iaLicense = "Public domain in India (pre-1965)",
     ),
-    Genre("Bollywood style", "bollywood hindi indian", "🇮🇳", sources = setOf(SourceId.Jamendo, SourceId.CcMixter, SourceId.InternetArchive)),
-    Genre("Hollywood / English", "english pop", "🎬", sources = setOf(SourceId.Jamendo, SourceId.CcMixter)),
-    Genre("K-pop style", "kpop korean", "🇰🇷", sources = setOf(SourceId.Jamendo, SourceId.CcMixter)),
+    Genre("Bollywood style", "bollywood hindi indian", "🇮🇳", sources = setOf(SourceId.Jamendo, SourceId.InternetArchive)),
+    Genre("Hollywood / English", "english pop", "🎬", sources = setOf(SourceId.Jamendo)),
+    Genre("K-pop style", "kpop korean", "🇰🇷", sources = setOf(SourceId.Jamendo)),
     Genre("Lo-fi", "lofi", "🎧"),
     Genre("Chill", "chill", "🌊"),
     Genre("Pop", "pop", "🎤"),
@@ -100,7 +99,7 @@ interface MusicSource {
 }
 
 object Sources {
-    val all: List<MusicSource> = listOf(JamendoSource, InternetArchiveSource, CcMixterSource, WikimediaSource)
+    val all: List<MusicSource> = listOf(JamendoSource, InternetArchiveSource, WikimediaSource)
     fun get(id: SourceId) = all.first { it.id == id }
 
     /** Searches several sources at once and interleaves their results. */
@@ -124,18 +123,43 @@ object Sources {
 
 internal const val USER_AGENT = "Tunewell/0.3 (Android music player; offline listening)"
 
-internal suspend fun httpJson(url: String, timeoutMs: Int = 20_000): String = withContext(Dispatchers.IO) {
-    val c = URL(url).openConnection() as HttpURLConnection
-    c.connectTimeout = timeoutMs
-    c.readTimeout = timeoutMs
-    c.setRequestProperty("User-Agent", USER_AGENT)
-    c.setRequestProperty("Accept", "application/json")
-    try {
-        if (c.responseCode !in 200..299) throw IllegalStateException("HTTP ${c.responseCode}")
-        c.inputStream.bufferedReader().readText()
-    } finally {
-        c.disconnect()
+/** Recent API answers, so repeating a search (or going back) costs no data on a weak connection. */
+private object ResponseCache {
+    private const val TTL_MS = 30 * 60_000L
+    private val map = object : LinkedHashMap<String, Pair<Long, String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?) = size > 80
     }
+
+    @Synchronized fun get(url: String): String? = map[url]?.takeIf { System.currentTimeMillis() - it.first < TTL_MS }?.second
+    @Synchronized fun put(url: String, body: String) { map[url] = System.currentTimeMillis() to body }
+}
+
+/**
+ * GET a JSON API. Mobile networks often stall on the first try, so a failed request is
+ * retried once with a longer timeout before giving up.
+ */
+internal suspend fun httpJson(url: String, timeoutMs: Int = 25_000): String = withContext(Dispatchers.IO) {
+    ResponseCache.get(url)?.let { return@withContext it }
+    var last: Exception? = null
+    for (attempt in 0..1) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = if (attempt == 0) timeoutMs else timeoutMs * 2
+        c.readTimeout = if (attempt == 0) timeoutMs else timeoutMs * 2
+        c.setRequestProperty("User-Agent", USER_AGENT)
+        c.setRequestProperty("Accept", "application/json")
+        try {
+            val code = c.responseCode
+            if (code in 200..299) return@withContext c.inputStream.bufferedReader().readText().also { ResponseCache.put(url, it) }
+            last = IllegalStateException("HTTP $code")
+            if (code in 400..499 && code != 429) break // a bad request will not get better on retry
+        } catch (e: java.io.IOException) {
+            last = e
+        } finally {
+            c.disconnect()
+        }
+        kotlinx.coroutines.delay(800)
+    }
+    throw last ?: IllegalStateException("unreachable")
 }
 
 internal fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -173,9 +197,8 @@ object JamendoSource : MusicSource {
 
     override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
         val q = listOf(query, genre?.query).filter { !it.isNullOrBlank() }.joinToString(" ").ifBlank { "music" }
-        // Openverse can be slow on a cold start; one retry turns most timeouts into results.
-        val body = runCatching { httpJson("https://api.openverse.org/v1/audio/?q=${enc(q)}&source=jamendo&category=music&page_size=20&page=${page + 1}", 30_000) }
-            .getOrElse { httpJson("https://api.openverse.org/v1/audio/?q=${enc(q)}&source=jamendo&category=music&page_size=20&page=${page + 1}", 45_000) }
+        // Openverse can be slow on a cold start (httpJson retries once with a longer timeout).
+        val body = httpJson("https://api.openverse.org/v1/audio/?q=${enc(q)}&source=jamendo&category=music&page_size=20&page=${page + 1}", 30_000)
         val arr = JSONObject(body).optJSONArray("results") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
@@ -283,50 +306,6 @@ private fun JSONObject.optStringOrFirst(name: String): String = when (val v = op
     else -> v.toString()
 }
 
-// ---- ccMixter ------------------------------------------------------------------------------
-
-object CcMixterSource : MusicSource {
-    override val id = SourceId.CcMixter
-
-    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
-        val tag = genre?.query?.replace(" ", "_")?.let { if (it == "lofi") "chill" else it }
-        val url = buildString {
-            append("https://ccmixter.org/api/query?f=json&limit=20&offset=").append(page * 20)
-            append("&sort=rank")
-            if (query.isNotBlank()) append("&search=").append(enc(query)).append("&search_type=any")
-            if (tag != null) append("&tags=").append(enc(tag))
-        }
-        val arr = JSONArray(httpJson(url))
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.getJSONObject(i)
-            val files = o.optJSONArray("files") ?: return@mapNotNull null
-            val file = (0 until files.length()).map { files.getJSONObject(it) }
-                .firstOrNull { it.optString("download_url").endsWith(".mp3") } ?: return@mapNotNull null
-            val dl = file.optString("download_url")
-            val playtime = file.optJSONObject("file_format_info")?.optString("ps").orEmpty()
-            OnlineTrack(
-                key = "ccmixter:${o.optLong("upload_id")}",
-                source = id,
-                title = o.optString("upload_name").ifEmpty { "Untitled" },
-                artist = o.optString("user_real_name").ifBlank { o.optString("user_name") },
-                album = null,
-                durationMs = playtime.split(':').fold(0L) { acc, p -> acc * 60 + (p.toLongOrNull() ?: 0) } * 1000,
-                fileUrl = dl,
-                ext = "mp3",
-                license = o.optString("license_name").ifBlank { licenseFromUrl(o.optString("license_url")) }.let {
-                    if (it.startsWith("Attribution")) "CC " + it.replace("Attribution", "BY").replace("Noncommercial", "NC").replace("Share-Alike", "SA").replace(" (", " ").removeSuffix(")") else it
-                },
-                licenseUrl = o.optString("license_url").takeIf { it.isNotBlank() },
-                pageUrl = o.optString("file_page_url").takeIf { it.isNotBlank() },
-                artworkUrl = null,
-                genres = o.optString("upload_tags").split(',').filter { it.isNotBlank() }.take(6),
-                // ccMixter's file server refuses hot-linked downloads without a referrer.
-                headers = mapOf("Referer" to "https://ccmixter.org/"),
-            )
-        }
-    }
-}
-
 // ---- Wikimedia Commons -----------------------------------------------------------------------
 
 object WikimediaSource : MusicSource {
@@ -370,5 +349,9 @@ object WikimediaSource : MusicSource {
 private fun prettyIa(s: String): String =
     s.replace(Regex("""(?i)^(https?://)?www\.[a-z0-9-]+\.[a-z.]+[-_ ]*"""), "")
         .replace(Regex("""(?i)^www\.([a-z0-9-]+)\.[a-z.]+$"""), "$1")
+        .replace(Regex("""(?i)[ _.-]*_?INH\d+\b"""), "")
+        .replace(Regex("""(?i)\.(mp3|ogg|oga|flac|m4a|wav|aiff?)$"""), "")
+        .replace('_', ' ')
         .let { if (' ' !in it && it.count { c -> c == '-' } >= 2) it.replace('-', ' ') else it }
+        .replace(Regex("\\s{2,}"), " ")
         .trim()

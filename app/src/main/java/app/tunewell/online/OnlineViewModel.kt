@@ -107,7 +107,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
                     val r = runCatching { Sources.get(id).search(s.query.trim(), s.genre, 0) }
                     // A newer search replaced this one: leave the screen to it.
                     r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    perSource[id] = r.getOrDefault(emptyList())
+                    perSource[id] = relevant(r.getOrDefault(emptyList()), s.query)
                     val lists = ids.mapNotNull { perSource[it] }
                     val merged = buildList {
                         val max = lists.maxOfOrNull { it.size } ?: 0
@@ -129,6 +129,26 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A typed search shows only results that really contain every word searched for (in the
+     * title, artist or album), ignoring case, accents and punctuation. Sources match loosely
+     * on tags and descriptions, which is what produced unrelated results before.
+     */
+    private fun relevant(list: List<OnlineTrack>, query: String): List<OnlineTrack> {
+        val words = normalize(query).split(' ').filter { it.length >= 2 }
+        if (words.isEmpty()) return list
+        return list.filter { t ->
+            val hay = " " + normalize("${t.title} ${t.artist} ${t.album.orEmpty()}") + " "
+            words.all { w -> hay.contains(w) }
+        }
+    }
+
+    private fun normalize(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("""\p{Mn}+"""), "")
+            .replace(Regex("""[^\p{L}\p{Nd}]+"""), " ")
+            .trim()
+
     private fun friendly(e: Throwable): String = when {
         e.message?.contains("429") == true -> "busy right now, try again in a minute"
         e is java.net.UnknownHostException -> "no internet connection"
@@ -144,7 +164,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
             val next = s.page + 1
             val (more, errors) = Sources.searchAll(sourceIds(s), s.query.trim(), s.genre, next)
             val known = s.results.map { it.key }.toSet()
-            val fresh = more.filter { it.key !in known }
+            val fresh = relevant(more, s.query).filter { it.key !in known }
             _ui.update { it.copy(loadingMore = false, results = it.results + fresh, page = next, endReached = fresh.isEmpty(), errors = errors) }
         }
     }
@@ -174,6 +194,8 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { messages.tryEmit(if (settings.value.downloadWifiOnly) "Downloading “${track.title}” (waits for Wi-Fi)" else "Downloading “${track.title}”…") }
             .onFailure { messages.tryEmit("Couldn't start the download: ${it.message}") }
     }
+
+    fun retry(d: app.tunewell.DownloadEntity) = Downloader.retry(getApplication(), d, settings.value.downloadWifiOnly)
 
     fun downloadAll(tracks: List<OnlineTrack>) {
         val todo = tracks.filter { it.fileUrl != null && !downloadedKeys.value.containsKey(it.key) }

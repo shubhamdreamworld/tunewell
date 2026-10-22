@@ -107,6 +107,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var controller: MediaController? = null
     private val scanTrigger = MutableStateFlow(0)
+    private val _refreshing = MutableStateFlow(false)
+    /** True while a pull-to-refresh reload of the library is running. */
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
@@ -172,11 +175,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _library.value = lib
         PlaybackBus.libraryVersion.update { it + 1 }
+        _refreshing.value = false
     }
 
     fun rescan() {
         scanTrigger.update { it + 1 }
-        localMessages.tryEmit("Refreshing your library…")
+        _refreshing.value = true
     }
 
     private fun refresh() {

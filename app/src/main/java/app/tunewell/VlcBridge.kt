@@ -48,13 +48,19 @@ class VlcBridge(private val context: Context) {
     private fun lib(): LibVLC = libVlc ?: LibVLC(context, arrayListOf("--no-video", "--audio-time-stretch", "--no-stats")).also { libVlc = it }
 
     fun mediaSourceFactory(): MediaSource.Factory {
-        // Streaming from the Discover tab: a real user agent, redirects across http/https, and the
-        // referrer ccMixter's file server insists on (harmless for every other host).
+        // Streaming from the Discover tab: a real user agent and redirects across http/https.
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setUserAgent(app.tunewell.online.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://ccmixter.org/"))
-        val default = DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
+            .setConnectTimeoutMs(20_000)
+            .setReadTimeoutMs(20_000)
+        // Streamed songs are kept in a disk cache, so replaying one costs no data. Only the
+        // remote (http) part is cached: DefaultDataSource still reads local files directly.
+        val cached = androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(StreamCache.get(context))
+            .setUpstreamDataSourceFactory(http)
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val default = DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, cached))
         return object : MediaSource.Factory {
             override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider) = apply { default.setDrmSessionManagerProvider(p) }
             override fun setLoadErrorHandlingPolicy(p: LoadErrorHandlingPolicy) = apply { default.setLoadErrorHandlingPolicy(p) }

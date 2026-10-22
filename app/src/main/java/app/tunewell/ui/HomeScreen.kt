@@ -47,6 +47,7 @@ import app.tunewell.SmartList
 import app.tunewell.Song
 import java.util.Calendar
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(bottomPadding: PaddingValues) {
     val vm = LocalVm.current
@@ -60,7 +61,10 @@ fun HomeScreen(bottomPadding: PaddingValues) {
     val added = remember(library) { vm.smartList(SmartList.RecentlyAdded).take(15) }
     val albumsForYou = remember(library) { library.albums.shuffled().take(10) }
     val scheme = MaterialTheme.colorScheme
+    val refreshing by vm.refreshing.collectAsState()
 
+    // Pull down to pick up songs added since the app opened.
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::rescan, modifier = Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding) {
         item {
             Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
@@ -152,6 +156,7 @@ fun HomeScreen(bottomPadding: PaddingValues) {
                 EmptyState(Icons.Rounded.LibraryMusic, "No music yet", "Copy songs into your phone's Music or Download folder and they'll appear here automatically.")
             }
         }
+    }
     }
 }
 

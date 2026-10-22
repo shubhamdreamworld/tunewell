@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,9 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -183,7 +187,33 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding) {
+    val library by vm.library.collectAsState()
+    val settings = LocalSettings.current
+    // Already downloaded? Play the copy on the phone: instant, and no data used.
+    fun localCopy(t: OnlineTrack): app.tunewell.Song? {
+        val d = downloaded[t.key]?.takeIf { it.status == DownloadManager.STATUS_SUCCESSFUL } ?: return null
+        val name = d.fileName.substringAfterLast('/')
+        return library.songs.firstOrNull { it.path.endsWith("/$name") }
+    }
+    fun play(tracks: List<OnlineTrack>, index: Int) {
+        val local = tracks.getOrNull(index)?.let(::localCopy)
+        if (local != null && tracks.size == 1) vm.play(listOf(local)) else vm.playOnline(tracks, index)
+    }
+
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var pulled by remember { mutableStateOf(false) }
+    val libRefreshing by vm.refreshing.collectAsState()
+    if (pulled && !ui.loading && ui.pendingSources == 0 && !libRefreshing) pulled = false
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = pulled,
+        onRefresh = {
+            pulled = true
+            if (tab == 0) ovm.search() else vm.rescan()
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = bottomPadding) {
         item {
             Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
                 Text("Discover", style = MaterialTheme.typography.headlineMedium)
@@ -201,7 +231,9 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
         }
 
         if (tab == 0) {
-            val mainstreamFirst = ui.query.isNotBlank() || ui.genre?.label in setOf("Bollywood style", "Hollywood / English", "K-pop style", "Old Hindi 78 rpm")
+            // Official apps go first for mainstream categories, or when a search found no free version.
+            val mainstreamFirst = ui.genre?.label in setOf("Bollywood style", "Hollywood / English", "K-pop style") ||
+                (ui.query.isNotBlank() && ui.results.isEmpty() && !ui.loading && ui.pendingSources == 0)
             item { SearchControls(ovm, ui.source, ui.query) }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -242,7 +274,11 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                     EmptyState(
                         if (ui.errors.isNotEmpty()) Icons.Rounded.CloudOff else Icons.Rounded.Search,
                         if (ui.errors.isNotEmpty()) "Can't reach the music sources" else "No free music found",
-                        if (ui.errors.isNotEmpty()) "Check your internet connection.\n${ui.errors.joinToString("\n")}" else "Try another word, a different category, or “All sources”.",
+                        when {
+                            ui.errors.isNotEmpty() -> "Check your internet connection, then pull down to try again.\n${ui.errors.joinToString("\n")}"
+                            ui.query.isNotBlank() -> "No free, legal version of “${ui.query.trim()}” was found. For film and chart songs, use one of the official apps above."
+                            else -> "Try another word or category."
+                        },
                     )
                 }
             }
@@ -251,7 +287,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                     OnlineRow(
                         t, downloaded[t.key], downloaded[t.key]?.let { progress[it.downloadId] },
                         expanded = ui.expanded.containsKey(t.key),
-                        onPlay = { vm.playOnline(listOf(t), 0) },
+                        onPlay = { play(listOf(t), 0) },
                         onDownload = { startDownload(listOf(t)) },
                         onExpand = { ovm.toggleExpand(t) },
                     )
@@ -271,7 +307,7 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                             item(key = tr.key) {
                                 OnlineRow(
                                     tr, downloaded[tr.key], downloaded[tr.key]?.let { progress[it.downloadId] }, expanded = false, indent = true,
-                                    onPlay = { vm.playOnline(tracks, i) }, onDownload = { startDownload(listOf(tr)) }, onExpand = {},
+                                    onPlay = { val l = localCopy(tr); if (l != null) vm.play(listOf(l)) else vm.playOnline(tracks, i) }, onDownload = { startDownload(listOf(tr)) }, onExpand = {},
                                 )
                             }
                         }
@@ -296,7 +332,24 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
             if (downloads.isEmpty()) item {
                 EmptyState(Icons.Rounded.Download, "No downloads yet", "Songs you download are saved to Music/${Downloader.FOLDER} on your phone and stay there even if you uninstall Tunewell.")
             }
-            items(downloads, key = { it.downloadId }) { d -> DownloadRow(d, progress[d.downloadId], onCancel = { ovm.cancel(d.downloadId) }) }
+            if (downloads.isNotEmpty()) item {
+                val active = downloads.count { it.status != DownloadManager.STATUS_SUCCESSFUL && it.status != DownloadManager.STATUS_FAILED }
+                val speed = progress.values.filter { it.running }.sumOf { it.speedBps }
+                Text(
+                    buildString {
+                        append("${downloads.size} songs")
+                        if (active > 0) append(" · $active downloading · ${app.tunewell.online.DownloadWorker.formatSpeed(speed)}")
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
+                )
+            }
+            items(downloads, key = { it.downloadId }) { d ->
+                DownloadRow(
+                    d, progress[d.downloadId], waitingForWifi = settings.downloadWifiOnly,
+                    onCancel = { ovm.cancel(d.downloadId) }, onRetry = { ovm.retry(d) },
+                )
+            }
             if (downloads.isNotEmpty()) item {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary)
@@ -308,6 +361,8 @@ fun OnlineScreen(bottomPadding: PaddingValues) {
                 }
             }
         }
+    }
+    FastScrollbar(listState, Modifier.align(Alignment.TopEnd).padding(top = 120.dp, bottom = bottomPadding.calculateBottomPadding()).fillMaxHeight())
     }
 }
 
@@ -399,8 +454,10 @@ private fun OnlineRow(
                     prog != null && prog.running -> {
                         CircularProgressIndicator(progress = { prog.fraction }, modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
                     }
-                    done != null && done.status != DownloadManager.STATUS_FAILED ->
+                    done != null && done.status == DownloadManager.STATUS_SUCCESSFUL ->
                         Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = scheme.primary)
+                    done != null && done.status != DownloadManager.STATUS_FAILED ->
+                        Icon(Icons.Rounded.Schedule, "Queued", tint = scheme.onSurfaceVariant)
                     else -> IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, "Download") }
                 }
             }
@@ -417,7 +474,7 @@ private fun Badge(text: String, color: Color) {
 }
 
 @Composable
-private fun DownloadRow(d: DownloadEntity, prog: DownloadProgress?, onCancel: () -> Unit) {
+private fun DownloadRow(d: DownloadEntity, prog: DownloadProgress?, waitingForWifi: Boolean, onCancel: () -> Unit, onRetry: () -> Unit) {
     val context = LocalContext.current
     val vm = LocalVm.current
     val library by vm.library.collectAsState()
@@ -447,11 +504,28 @@ private fun DownloadRow(d: DownloadEntity, prog: DownloadProgress?, onCancel: ()
                 Spacer(Modifier.width(4.dp))
                 Text(d.license, style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
             }
-            if (prog != null && prog.running) {
-                LinearProgressIndicator(progress = { prog.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp))
-            } else if (status == DownloadManager.STATUS_FAILED) {
-                Text("Failed — tap × and download again", style = MaterialTheme.typography.labelSmall, color = scheme.error)
+            when {
+                status == DownloadManager.STATUS_RUNNING && prog != null -> {
+                    LinearProgressIndicator(progress = { prog.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp))
+                    Text(
+                        "${app.tunewell.online.DownloadWorker.formatSpeed(prog.speedBps)} · " +
+                            (if (prog.total > 0) "%.1f / %.1f MB".format(prog.done / 1_048_576f, prog.total / 1_048_576f) else "%.1f MB".format(prog.done / 1_048_576f)),
+                        style = MaterialTheme.typography.labelSmall, color = scheme.primary,
+                    )
+                }
+                status == DownloadManager.STATUS_PENDING ->
+                    Text(if (waitingForWifi) "Waiting for Wi-Fi…" else "Waiting to start…", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                status == DownloadManager.STATUS_PAUSED ->
+                    Text("Connection dropped — will resume automatically", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                status == DownloadManager.STATUS_FAILED ->
+                    Text("Failed — tap Retry", style = MaterialTheme.typography.labelSmall, color = scheme.error)
             }
+        }
+        if (status == DownloadManager.STATUS_FAILED && d.url != null) {
+            IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, "Retry") }
+        }
+        if (status == DownloadManager.STATUS_SUCCESSFUL && local != null) {
+            IconButton(onClick = { shareSongs(context, listOf(local)) }) { Icon(Icons.Rounded.Share, "Share") }
         }
         if (d.pageUrl != null) IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.pageUrl))) } }) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open source page")

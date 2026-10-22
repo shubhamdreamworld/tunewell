@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -101,7 +103,7 @@ private fun TopTitle(title: String, actions: @Composable () -> Unit = {}) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(bottomPadding: PaddingValues) {
     val vm = LocalVm.current
@@ -124,6 +126,9 @@ fun LibraryScreen(bottomPadding: PaddingValues) {
                 Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t, style = MaterialTheme.typography.labelLarge) })
             }
         }
+        val refreshing by vm.refreshing.collectAsState()
+        // Pull down to re-read the phone's music (new or deleted files).
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::rescan, modifier = Modifier.fillMaxSize()) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             when (page) {
                 0 -> SongsTab(library.music, bottomPadding, showTip = true)
@@ -132,6 +137,7 @@ fun LibraryScreen(bottomPadding: PaddingValues) {
                 3 -> FoldersTab(library.folders, bottomPadding)
                 else -> SongsTab(library.voice.sortedByDescending { it.dateAdded }, bottomPadding, showTip = false, voice = true)
             }
+        }
         }
     }
 }
@@ -165,7 +171,9 @@ private fun SongsTab(songs: List<Song>, bottomPadding: PaddingValues, showTip: B
         )
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = bottomPadding) {
         if (tipVisible) item(key = "tip") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -222,6 +230,8 @@ private fun SongsTab(songs: List<Song>, bottomPadding: PaddingValues, showTip: B
             )
         }
         itemsIndexed(sorted, key = { _, s -> s.id }) { i, s -> SongRow(s, sorted, i) }
+    }
+    FastScrollbar(listState, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = bottomPadding.calculateBottomPadding()).fillMaxHeight())
     }
 }
 
@@ -377,6 +387,7 @@ fun CollectionScreen(
 ) {
     val vm = LocalVm.current
     val nav = LocalNav.current
+    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding) {
         item {
@@ -385,6 +396,7 @@ fun CollectionScreen(
                     IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     Spacer(Modifier.weight(1f))
                     if (songs.isNotEmpty()) IconButton(onClick = { nav.addToPlaylist = songs }) { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add all to playlist") }
+                    if (songs.isNotEmpty()) IconButton(onClick = { shareSongs(context, songs) }) { Icon(Icons.Rounded.Share, "Share all") }
                     if (menu != null) Box {
                         IconButton(onClick = { showMenu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                         DropdownMenu(showMenu, { showMenu = false }) { menu { showMenu = false } }

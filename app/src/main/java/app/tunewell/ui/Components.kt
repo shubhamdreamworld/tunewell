@@ -68,6 +68,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloat
 import app.tunewell.Song
 import app.tunewell.SongKind
@@ -264,11 +269,9 @@ fun GlobalSheets() {
                 if (library.artists.any { it.name == song.artist }) SheetAction(Icons.Rounded.Person, "Go to artist") { close(); nav.push(Route.ArtistPage(song.artist)) }
                 SheetAction(Icons.Rounded.Folder, "Open folder") { close(); nav.push(Route.FolderPage(song.folderPath)) }
                 SheetAction(Icons.Rounded.Edit, "Edit song info") { nav.editTags = song; close() }
-                SheetAction(Icons.Rounded.Share, "Share") {
+                SheetAction(Icons.Rounded.Share, "Share (Bluetooth, Quick Share, WhatsApp…)") {
                     close()
-                    val send = Intent(Intent.ACTION_SEND).setType(song.mimeType.ifEmpty { "audio/*" })
-                        .putExtra(Intent.EXTRA_STREAM, song.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    context.startActivity(Intent.createChooser(send, "Share ${song.title}"))
+                    shareSongs(context, listOf(song))
                 }
                 SheetAction(Icons.Rounded.Info, "Details") { nav.details = song; close() }
                 SheetAction(Icons.Rounded.VisibilityOff, "Hide this folder", MaterialTheme.colorScheme.error) { vm.blockFolder(song.folderPath); close() }
@@ -434,3 +437,79 @@ fun IconTile(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun EqIcon() = Icon(Icons.Rounded.Equalizer, null)
+
+/**
+ * Draggable scroll thumb for long lists (1000 downloads, a big library): drag it to jump
+ * anywhere. Only the thumb takes touches, so row buttons underneath keep working.
+ */
+@Composable
+fun FastScrollbar(state: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier) {
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val visible = info.visibleItemsInfo.size
+    if (total < 40 || visible == 0) return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    var dragFrac by remember { mutableStateOf(0f) }
+    val scrolling = state.isScrollInProgress || dragging
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (scrolling) 1f else 0.35f,
+        androidx.compose.animation.core.tween(if (scrolling) 120 else 1500),
+        label = "thumb",
+    )
+    val frac = if (dragging) dragFrac else (state.firstVisibleItemIndex.toFloat() / (total - visible).coerceAtLeast(1)).coerceIn(0f, 1f)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.width(30.dp)) {
+        val thumbH = 64.dp
+        val trackPx = with(androidx.compose.ui.platform.LocalDensity.current) { (maxHeight - thumbH).toPx() }.coerceAtLeast(1f)
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset { androidx.compose.ui.unit.IntOffset(0, (frac * trackPx).toInt()) }
+                .size(30.dp, thumbH)
+                .pointerInput(total) {
+                    detectVerticalDragGestures(
+                        onDragStart = { dragFrac = frac; dragging = true },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, dy ->
+                        change.consume()
+                        dragFrac = (dragFrac + dy / trackPx).coerceIn(0f, 1f)
+                        val target = (dragFrac * (total - 1)).toInt()
+                        scope.launch { state.scrollToItem(target) }
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(
+                Modifier
+                    .padding(end = 3.dp)
+                    .size(if (dragging) 10.dp else 6.dp, thumbH)
+                    .graphicsLayer { this.alpha = alpha }
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+/**
+ * Share songs as audio files: Bluetooth, Quick Share / Nearby Share, WhatsApp, email...
+ * The read grant travels with ClipData so the receiving app (even through the system
+ * chooser) can open MediaStore files.
+ */
+fun shareSongs(context: android.content.Context, songs: List<Song>) {
+    if (songs.isEmpty()) return
+    val uris = ArrayList(songs.map { it.uri })
+    val send = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+    }
+    send.type = songs.map { it.mimeType }.distinct().singleOrNull()?.takeIf { it.isNotBlank() } ?: "audio/*"
+    send.clipData = android.content.ClipData.newRawUri(songs[0].title, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+    send.putExtra(Intent.EXTRA_SUBJECT, if (songs.size == 1) songs[0].title else "${songs.size} songs")
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val chooser = Intent.createChooser(send, if (songs.size == 1) "Share “${songs[0].title}”" else "Share ${songs.size} songs")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(chooser) }
+}

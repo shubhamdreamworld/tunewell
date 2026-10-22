@@ -47,10 +47,11 @@ service died. Verified on an API 34 emulator with the screen off, battery unplug
 
 ## Discover (free, legal downloads)
 
-Jamendo (via the Openverse API), Internet Archive, ccMixter and Wikimedia Commons: Creative Commons / public-domain music
+Jamendo (via the Openverse API), Internet Archive and Wikimedia Commons: Creative Commons / public-domain music
 only, no account or API key. Source picker (or all at once), search, 24 genre/mood chips, stream before
-downloading, Internet Archive albums expand into tracks. Files go through DownloadManager to
-`Music/Tunewell/<source>/`, a shared folder that stays after uninstall; each download keeps its licence and source link.
+downloading, Internet Archive albums expand into tracks. Downloads use Tunewell's own engine
+(WorkManager + byte-range segments: up to 3 connections per file where the host allows it, 1 for
+Wikimedia, 3 files at a time, automatic resume) and land in `Music/Tunewell/<source>/`, a shared folder that stays after uninstall; each download keeps its licence and source link.
 
 ## Design research (Oct 2026)
 

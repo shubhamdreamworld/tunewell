@@ -190,7 +190,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
         item { Group("About") }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Text("Tunewell 0.3.1", style = MaterialTheme.typography.titleSmall)
+                Text("Tunewell 0.4.0", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Text("Supported formats", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(Formats.SUMMARY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

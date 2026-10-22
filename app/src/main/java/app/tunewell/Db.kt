@@ -53,6 +53,8 @@ data class DownloadEntity(
     val fileName: String,
     val createdAt: Long,
     val status: Int,
+    /** Where the file comes from; lets an interrupted download resume (added in DB v3). */
+    val url: String? = null,
 )
 
 @Dao
@@ -68,6 +70,12 @@ interface MusicDao {
 
     @Query("UPDATE downloads SET status = :status WHERE downloadId = :id")
     suspend fun updateDownloadStatus(id: Long, status: Int)
+
+    @Query("UPDATE downloads SET fileName = :fileName WHERE downloadId = :id")
+    suspend fun updateDownloadFile(id: Long, fileName: String)
+
+    @Query("SELECT * FROM downloads WHERE status IN (1, 2, 4) AND url IS NOT NULL")
+    suspend fun unfinishedDownloads(): List<DownloadEntity>
 
     @Query("DELETE FROM downloads WHERE downloadId = :id")
     suspend fun deleteDownload(id: Long)
@@ -159,7 +167,7 @@ interface MusicDao {
 
 @Database(
     entities = [PlaylistEntity::class, PlaylistSongEntity::class, FavoriteEntity::class, PlayEntity::class, TagOverrideEntity::class, DownloadEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class TunewellDb : RoomDatabase() {
@@ -169,7 +177,7 @@ abstract class TunewellDb : RoomDatabase() {
         @Volatile private var instance: TunewellDb? = null
         fun get(context: Context): TunewellDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TunewellDb::class.java, "tunewell.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }
@@ -183,5 +191,11 @@ private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
                 "`licenseUrl` TEXT, `pageUrl` TEXT, `fileName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
                 "`status` INTEGER NOT NULL, PRIMARY KEY(`downloadId`))",
         )
+    }
+}
+
+private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `downloads` ADD COLUMN `url` TEXT")
     }
 }
