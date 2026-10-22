@@ -213,7 +213,7 @@ private fun Main() {
                     is Route.AlbumPage -> library.albums.firstOrNull { it.id == page.id }?.let { a ->
                         CollectionScreen(a.title, a.artist, a.songs, bottom, art = { m -> Artwork(a.songs.first().artKey, a.songs.first().uri, a.title, artShape(1.2f), m, big = true) }, numbered = true)
                     }
-                    is Route.ArtistPage -> library.artists.firstOrNull { it.name == page.name }?.let { ar ->
+                    is Route.ArtistPage -> library.artists.firstOrNull { Names.key(it.name) == Names.key(page.name) }?.let { ar ->
                         CollectionScreen(ar.name, plural(ar.albumCount, "album"), ar.songs, bottom, art = { m ->
                             Artwork(ar.songs.first().artKey, ar.songs.first().uri, ar.name, CircleShape, m, big = true)
                         })

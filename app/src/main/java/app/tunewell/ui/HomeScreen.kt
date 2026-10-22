@@ -56,9 +56,12 @@ fun HomeScreen(bottomPadding: PaddingValues) {
     val library by vm.library.collectAsState()
     val plays by vm.plays.collectAsState()
     val favorites by vm.favorites.collectAsState()
-    val recent = remember(plays, library) { vm.smartList(SmartList.RecentlyPlayed).take(15) }
-    val most = remember(plays, library) { vm.smartList(SmartList.MostPlayed).take(15) }
-    val added = remember(library) { vm.smartList(SmartList.RecentlyAdded).take(15) }
+    val recentAll = remember(plays, library) { vm.smartList(SmartList.RecentlyPlayed) }
+    val mostAll = remember(plays, library) { vm.smartList(SmartList.MostPlayed) }
+    val addedAll = remember(library) { vm.smartList(SmartList.RecentlyAdded) }
+    val recent = recentAll.take(15)
+    val most = mostAll.take(15)
+    val added = addedAll.take(15)
     val albumsForYou = remember(library) { library.albums.shuffled().take(10) }
     val scheme = MaterialTheme.colorScheme
     val refreshing by vm.refreshing.collectAsState()
@@ -116,10 +119,10 @@ fun HomeScreen(bottomPadding: PaddingValues) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile("Favourites", "${favorites.size}", Icons.Rounded.Favorite, scheme.tertiary, Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.Favorites)) }
-                    QuickTile("Most played", "${most.size}", Icons.Rounded.TrendingUp, scheme.primary, Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.MostPlayed)) }
+                    QuickTile("Most played", "${mostAll.size}", Icons.Rounded.TrendingUp, scheme.primary, Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.MostPlayed)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickTile("Recently added", "${added.size}", Icons.Rounded.NewReleases, Color(0xFF00A884), Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.RecentlyAdded)) }
+                    QuickTile("Recently added", "${addedAll.size}", Icons.Rounded.NewReleases, Color(0xFF00A884), Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.RecentlyAdded)) }
                     QuickTile("Voice & recordings", "${library.voice.size}", Icons.Rounded.Mic, Color(0xFFFF8F00), Modifier.weight(1f)) { nav.push(Route.SmartPage(SmartList.Voice)) }
                 }
             }

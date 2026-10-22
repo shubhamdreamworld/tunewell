@@ -122,6 +122,7 @@ import androidx.media3.common.Player
 import app.tunewell.EXTRA_ALBUM_ID
 import app.tunewell.EXTRA_ART_KEY
 import app.tunewell.PlaybackService
+import app.tunewell.Names
 import app.tunewell.PlayerUi
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -249,7 +250,7 @@ fun NowPlayingScreen(state: PlayerUi, onCollapse: () -> Unit) {
                         if (song != null) {
                             DropdownMenuItem(text = { Text("Add to playlist") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) }, onClick = { menu = false; nav.addToPlaylist = listOf(song) })
                             if (library.albumOf(song) != null) DropdownMenuItem(text = { Text("Go to album") }, leadingIcon = { Icon(Icons.Rounded.Album, null) }, onClick = { menu = false; nav.push(Route.AlbumPage(library.albumOf(song)!!.id)) })
-                            if (library.artists.any { it.name == song.artist }) DropdownMenuItem(text = { Text("Go to artist") }, leadingIcon = { Icon(Icons.Rounded.Person, null) }, onClick = { menu = false; nav.push(Route.ArtistPage(song.artist)) })
+                            if (library.artists.any { a -> song.artists.any { Names.key(it) == Names.key(a.name) } }) DropdownMenuItem(text = { Text("Go to artist") }, leadingIcon = { Icon(Icons.Rounded.Person, null) }, onClick = { menu = false; nav.push(Route.ArtistPage(song.artists.first())) })
                             DropdownMenuItem(text = { Text("Edit song info") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; nav.editTags = song })
                             DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; shareSongs(context, listOf(song)) })
                             DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(Icons.Rounded.Info, null) }, onClick = { menu = false; nav.details = song })

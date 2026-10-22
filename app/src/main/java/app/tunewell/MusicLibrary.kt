@@ -32,6 +32,9 @@ data class Song(
     /** False when MediaStore invented the album from the folder name (untagged files). */
     val hasRealAlbum: Boolean get() = storeAlbum != "Unknown album" && !storeAlbum.equals(folderName, ignoreCase = true)
 
+    /** Each singer credited on this song ("A & B" -> [A, B]), for the Artists tab. */
+    val artists: List<String> by lazy { Names.splitArtists(artist) }
+
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = albumArtUri(albumId)
     val folderPath: String get() = path.substringBeforeLast('/', "")
@@ -156,7 +159,7 @@ object MusicLibrary {
                     songs += Song(
                         id = songId,
                         title = o?.title ?: cleanTitle(c.getString(title)?.takeIf { it.isNotBlank() } ?: path.substringAfterLast('/').substringBeforeLast('.')),
-                        artist = o?.artist ?: c.getString(artist)?.takeUnless { it.isBlank() || it == "<unknown>" } ?: "Unknown artist",
+                        artist = o?.artist ?: Names.cleanArtist(c.getString(artist)),
                         album = o?.album ?: c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
                         storeAlbum = c.getString(album)?.takeIf { it.isNotBlank() } ?: "Unknown album",
                         albumId = c.getLong(albumId),
@@ -171,7 +174,7 @@ object MusicLibrary {
                     )
                 }
             }
-            songs.sortBy { it.title.lowercase() }
+            songs.sortWith(Names.comparator { it.title })
             songs
         }
 
@@ -187,20 +190,37 @@ object MusicLibrary {
             // just the folder) group by the album name found or typed in Tunewell, if any.
             .groupBy { s -> if (s.hasRealAlbum) s.albumId else -(("name:" + s.album.lowercase()).hashCode().toLong() and 0xffffffffL) - 1 }
             .map { (id, list) ->
-                val sorted = list.sortedWith(compareBy({ it.track }, { it.title.lowercase() }))
-                val artist = sorted.map { it.artist }.distinct().singleOrNull() ?: "Various artists"
+                val sorted = list.sortedWith(compareBy<Song> { it.track }.then(Names.comparator { it.title }))
+                val artist = sorted.flatMap { it.artists }.distinctBy { it.lowercase() }.let { names ->
+                    if (names.size <= 2) names.joinToString(" & ") else "Various artists"
+                }
                 Album(id, sorted.first().album, artist, sorted)
-            }.sortedBy { it.title.lowercase() }
+            }.sortedWith(Names.comparator { it.title })
 
-    fun artists(songs: List<Song>): List<Artist> =
-        songs.filter { it.kind == SongKind.Music || it.kind == SongKind.Other }.groupBy { it.artist }.map { (name, list) ->
-            Artist(name, list.sortedBy { it.title.lowercase() }, list.map { it.albumId }.distinct().size)
-        }.sortedBy { it.name.lowercase() }
+    /**
+     * One entry per singer. A song credited to "A & B" appears under both A and B, so each
+     * singer's page lists all of their songs.
+     */
+    fun artists(songs: List<Song>): List<Artist> {
+        val byKey = LinkedHashMap<String, MutableList<Song>>()
+        val display = HashMap<String, String>()
+        for (s in songs) {
+            if (s.kind != SongKind.Music && s.kind != SongKind.Other) continue
+            for (name in s.artists) {
+                val key = Names.key(name)
+                byKey.getOrPut(key) { mutableListOf() }.add(s)
+                display.putIfAbsent(key, name)
+            }
+        }
+        return byKey.map { (key, list) ->
+            Artist(display[key]!!, list.sortedWith(Names.comparator { it.title }), list.map { it.albumId }.distinct().size)
+        }.sortedWith(Names.comparator { it.name })
+    }
 
     fun folders(songs: List<Song>): List<Folder> =
         songs.groupBy { it.folderPath }.map { (path, list) ->
-            Folder(path, list.first().folderName, list.sortedBy { it.path.substringAfterLast('/').lowercase() })
-        }.sortedBy { it.name.lowercase() }
+            Folder(path, list.first().folderName, list.sortedWith(Names.comparator { it.path.substringAfterLast('/') }))
+        }.sortedWith(Names.comparator { it.name })
 
     suspend fun songsById(context: Context, ids: List<Long>): List<Song> {
         val all = loadSongs(context, Settings.get(context).value.copy(minDurationSec = 0, includeVoice = true, blockedFolders = emptySet()))

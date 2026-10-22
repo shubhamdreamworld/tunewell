@@ -13,8 +13,8 @@ android {
         applicationId = "app.tunewell"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.4.1"
     }
 
     // LibVLC + FFmpeg are native: one APK per CPU keeps each download far smaller than one fat APK.
@@ -74,4 +74,5 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    testImplementation(libs.junit)
 }

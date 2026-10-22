@@ -374,7 +374,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lib = _library.value
         return when (kind) {
             SmartList.Favorites -> favoriteOrder.value.mapNotNull { lib.byId[it] }
-            SmartList.RecentlyAdded -> lib.music.sortedByDescending { it.dateAdded }.take(100)
+            // Added in the last 30 days (or the 50 newest when nothing is that recent).
+            SmartList.RecentlyAdded -> lib.music.sortedByDescending { it.dateAdded }.let { all ->
+                val cutoff = System.currentTimeMillis() / 1000 - 30L * 24 * 3600
+                all.filter { it.dateAdded >= cutoff }.ifEmpty { all.take(50) }
+            }
             SmartList.MostPlayed -> plays.value.values.filter { it.count > 0 }.sortedByDescending { it.count }.mapNotNull { lib.byId[it.songId] }.take(100)
             SmartList.RecentlyPlayed -> plays.value.values.sortedByDescending { it.lastPlayed }.mapNotNull { lib.byId[it.songId] }.take(100)
             SmartList.Voice -> lib.voice.sortedByDescending { it.dateAdded }

@@ -75,6 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloat
 import app.tunewell.Song
+import app.tunewell.Names
 import app.tunewell.SongKind
 
 fun formatTime(ms: Long): String {
@@ -266,7 +267,7 @@ fun GlobalSheets() {
                     SheetAction(Icons.Rounded.PlaylistRemove, "Remove from “${req.playlist.name}”") { vm.removeFromPlaylist(req.playlist, req.index); close() }
                 }
                 if (library.albumOf(song) != null) SheetAction(Icons.Rounded.Album, "Go to album") { close(); nav.push(Route.AlbumPage(library.albumOf(song)!!.id)) }
-                if (library.artists.any { it.name == song.artist }) SheetAction(Icons.Rounded.Person, "Go to artist") { close(); nav.push(Route.ArtistPage(song.artist)) }
+                if (library.artists.any { a -> song.artists.any { Names.key(it) == Names.key(a.name) } }) SheetAction(Icons.Rounded.Person, "Go to artist") { close(); nav.push(Route.ArtistPage(song.artists.first())) }
                 SheetAction(Icons.Rounded.Folder, "Open folder") { close(); nav.push(Route.FolderPage(song.folderPath)) }
                 SheetAction(Icons.Rounded.Edit, "Edit song info") { nav.editTags = song; close() }
                 SheetAction(Icons.Rounded.Share, "Share (Bluetooth, Quick Share, WhatsApp…)") {

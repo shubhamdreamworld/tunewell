@@ -153,10 +153,10 @@ private fun SongsTab(songs: List<Song>, bottomPadding: PaddingValues, showTip: B
     var sortMenu by remember { mutableStateOf(false) }
     val sorted = remember(songs, sort) {
         when (sort) {
-            SongSort.Title -> songs.sortedBy { it.title.lowercase() }
+            SongSort.Title -> songs.sortedWith(app.tunewell.Names.comparator { it.title })
             SongSort.Recent -> songs.sortedByDescending { it.dateAdded }
-            SongSort.Artist -> songs.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.track }))
-            SongSort.Album -> songs.sortedWith(compareBy({ it.album.lowercase() }, { it.track }))
+            SongSort.Artist -> songs.sortedWith(app.tunewell.Names.comparator<Song> { it.artist }.thenBy { it.album.lowercase() }.thenBy { it.track })
+            SongSort.Album -> songs.sortedWith(app.tunewell.Names.comparator<Song> { it.album }.thenBy { it.track })
             SongSort.Length -> songs.sortedByDescending { it.durationMs }
         }
     }
