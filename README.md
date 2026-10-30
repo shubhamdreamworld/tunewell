@@ -99,3 +99,8 @@ JAVA_HOME=/d/tools/jdk17 ./gradlew :app:assembleRelease   # one APK per CPU (arm
 ```
 
 Licences: Jellyfin's FFmpeg decoder is GPL-3.0, so a distributed Tunewell build is GPL-3.0. LibVLC is LGPL-2.1.
+
+The release key is `keystore/tunewell-release.jks` with its passwords in `keystore.properties`
+(storeFile, storePassword, keyAlias, keyPassword; both git-ignored, kept only on the owner's PC;
+back them up off the PC). Without them a release build is signed with the debug key.
+**This version is signed with a new key: uninstall the previous version before installing (your data is not kept).**

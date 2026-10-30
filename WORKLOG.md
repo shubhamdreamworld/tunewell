@@ -14,8 +14,8 @@ Wikimedia Commons. Package `app.tunewell`. Repo: `E:\meeraventures\apps\tunewell
 
 - Commit locally; never push or deploy without the owner. Commit author `Shubham
   <support@biofieldpower.com>`, messages end with the Claude co-author line.
-- No release keystore in this clone (`app/build.gradle.kts` signs *release* with the debug key on
-  purpose, see "Signing" below). Never commit a keystore.
+- Release keystore: `keystore/tunewell-release.jks` + `keystore.properties`, both git-ignored
+  (see "Signing" below). Never commit a keystore.
 - Only legal sources: Creative Commons / public domain / Live Music Archive. Never add a site that
   hosts copyrighted film or pop songs. Public domain must be proven by the item's own metadata,
   not by the category (0.4.2).
@@ -43,12 +43,12 @@ sources are plain functions (`Ia.searchQuery/searchUrl/yearOf/licenseLabel`,
 
 ## Signing
 
-`release { signingConfig = signingConfigs.getByName("debug") }` — a release APK built here is
-signed with the local debug key, so it installs but is **not** the owner's release identity. To
-sign properly the owner needs: a keystore (`.jks`) kept outside the repo, a git-ignored
-`keystore.properties` (storeFile, storePassword, keyAlias, keyPassword) read in
-`app/build.gradle.kts` the way Patra does it (`signingConfigs.create("release")`), and the same
-key for every later update (Android refuses an update signed with a different key).
+`app/build.gradle.kts` reads the git-ignored `keystore.properties` (storeFile, storePassword,
+keyAlias, keyPassword) and creates `signingConfigs.release` from it, the way Patra does; release
+builds fall back to the debug key only when the file is absent. The key is
+`keystore/tunewell-release.jks` (alias `Tunewell`, RSA 4096, created 30/10/2026 for 0.4.2; the
+same key must sign every later update, Android refuses an update signed with a different key).
+Never commit the keystore or the properties file; never print the password.
 
 ## Done in 0.4.2 (30/10/2026)
 
@@ -73,6 +73,6 @@ key for every later update (Android refuses an update signed with a different ke
   appear, each with "Public domain in India (recorded 19xx)" and no "pre-1965" text. If the list
   is empty, the `date` clause is the likely culprit (try `year` alone in `Ia.yearFilter`).
 - TalkBack pass on Home and Discover after the label changes.
-- No release keystore (see Signing). No Play listing yet.
+- No Play listing yet (release key exists since 0.4.2, see Signing).
 - Lyrics lookup (lrclib.net) is opt-in; the README privacy section lists it — keep the website's
   privacy text in step with that list whenever a source is added.

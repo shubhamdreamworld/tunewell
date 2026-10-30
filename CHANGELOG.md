@@ -4,6 +4,9 @@ All notable changes to Tunewell. Dates are DD/MM/YYYY.
 
 ## 0.4.2 (versionCode 7) — 30/10/2026
 
+**This version is signed with a new key: uninstall the previous version before installing (your data is not kept).** Earlier builds were signed with a
+debug key; from 0.4.2 releases carry Tunewell's own release key.
+
 ### Fixed
 - **"Old Hindi 78 rpm" no longer calls everything public domain.** The Internet Archive query
   now requires the item's own `year` (≤ 1965) or `date` (≤ 1965-12-31) metadata
@@ -37,6 +40,8 @@ All notable changes to Tunewell. Dates are DD/MM/YYYY.
 - Discover and Home strings that were hard-coded in Kotlin moved to `res/values/strings.xml`
   (search hints, source picker, legal note, content descriptions). No new language.
 - `versionCode` 7, `versionName` 0.4.2.
+- Release builds are signed with `keystore/tunewell-release.jks` when `keystore.properties`
+  is present (git-ignored), falling back to the debug key when it is not.
 
 ## 0.4.1 (versionCode 6) — 2026-10
 
