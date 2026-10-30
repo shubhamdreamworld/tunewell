@@ -58,9 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tunewell.Formats
+import app.tunewell.R
 import app.tunewell.SettingsState
 import app.tunewell.ThemeMode
 import app.tunewell.UiPresets
@@ -106,7 +108,7 @@ fun SettingsScreen(bottomPadding: PaddingValues) {
                             .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                             .clickable { set { it.copy(accent = c) } },
                         contentAlignment = Alignment.Center,
-                    ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }
+                    ) { if (selected) Icon(Icons.Rounded.Check, stringResource(R.string.cd_selected), tint = Color.White) }
                 }
             }
         }

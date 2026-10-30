@@ -85,6 +85,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import app.tunewell.R
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -377,23 +379,23 @@ private fun SearchControls(ovm: OnlineViewModel, source: SourceId?, query: Strin
                     Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Source", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(source?.title ?: "All sources", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.online_source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(source?.title ?: stringResource(R.string.online_all_sources), style = MaterialTheme.typography.titleSmall)
                     }
                     Icon(Icons.Rounded.ArrowDropDown, null)
                 }
             }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem(
-                    text = { Column { Text("All sources", fontWeight = FontWeight.SemiBold); Text("Search every site at once", style = MaterialTheme.typography.bodySmall) } },
+                    text = { Column { Text(stringResource(R.string.online_all_sources), fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.online_all_sources_body), style = MaterialTheme.typography.bodySmall) } },
                     onClick = { ovm.setSource(null); menu = false },
-                    trailingIcon = { if (source == null) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingIcon = { if (source == null) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.cd_selected), tint = MaterialTheme.colorScheme.primary) },
                 )
                 SourceId.entries.forEach { s ->
                     DropdownMenuItem(
                         text = { Column { Text(s.title, fontWeight = FontWeight.SemiBold); Text(s.blurb, style = MaterialTheme.typography.bodySmall) } },
                         onClick = { ovm.setSource(s); menu = false },
-                        trailingIcon = { if (source == s) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                        trailingIcon = { if (source == s) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.cd_selected), tint = MaterialTheme.colorScheme.primary) },
                     )
                 }
             }
@@ -401,9 +403,9 @@ private fun SearchControls(ovm: OnlineViewModel, source: SourceId?, query: Strin
         TextField(
             value = query,
             onValueChange = ovm::setQuery,
-            placeholder = { Text("Artist, song, mood…") },
+            placeholder = { Text(stringResource(R.string.online_search_hint)) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { ovm.setQuery(""); ovm.search() }) { Icon(Icons.Rounded.Close, "Clear") } },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { ovm.setQuery(""); ovm.search() }) { Icon(Icons.Rounded.Close, stringResource(R.string.cd_clear)) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { ovm.search() }),
@@ -487,13 +489,13 @@ private fun DownloadRow(d: DownloadEntity, prog: DownloadProgress?, waitingForWi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val status = prog?.status ?: d.status
-        val icon = when (status) {
-            DownloadManager.STATUS_SUCCESSFUL -> Icons.Rounded.DownloadDone
-            DownloadManager.STATUS_FAILED -> Icons.Rounded.ErrorOutline
-            else -> Icons.Rounded.Download
+        val (icon, iconLabel) = when (status) {
+            DownloadManager.STATUS_SUCCESSFUL -> Icons.Rounded.DownloadDone to R.string.cd_downloaded
+            DownloadManager.STATUS_FAILED -> Icons.Rounded.ErrorOutline to R.string.cd_download_failed
+            else -> Icons.Rounded.Download to R.string.cd_downloading
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (status == DownloadManager.STATUS_FAILED) scheme.error else scheme.onPrimaryContainer)
+            Icon(icon, stringResource(iconLabel), tint = if (status == DownloadManager.STATUS_FAILED) scheme.error else scheme.onPrimaryContainer)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -600,8 +602,7 @@ private fun LegalNote() {
             Icon(Icons.Rounded.Verified, null, tint = MaterialTheme.colorScheme.tertiary)
             Spacer(Modifier.width(12.dp))
             Text(
-                "Every source here offers music its creators chose to share for free (Creative Commons or public domain), with no account needed. " +
-                    "“NC” licences mean personal, non-commercial use; “BY” means credit the artist if you reuse it. Each download keeps its licence and a link to the original page.",
+                stringResource(R.string.online_legal_note),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

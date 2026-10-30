@@ -22,7 +22,7 @@ data class Lyrics(val songKey: String, val lines: List<LyricLine>, val synced: B
  * Lyrics, in order of preference: tags inside the file (ID3 USLT/SYLT-as-LRC, Vorbis LYRICS),
  * a matching .lrc next to the file, a cached online result, then LRCLIB on request.
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 object LyricsRepo {
 
     private val timeTag = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")

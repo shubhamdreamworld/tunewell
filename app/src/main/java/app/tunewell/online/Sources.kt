@@ -52,15 +52,26 @@ data class Genre(
     val sources: Set<SourceId>? = null,
     /** Internet Archive query used instead of the subject search. */
     val iaQuery: String? = null,
-    val iaLicense: String? = null,
+    /**
+     * Only Internet Archive items whose `year` or `date` metadata is in or before this year are
+     * fetched, and only those are labelled public domain (see [Ia.licenseLabel]).
+     */
+    val iaMaxYear: Int? = null,
 )
 
+/**
+ * India's Copyright Act, s. 27: a sound recording is protected for 60 years counted from the
+ * start of the year after publication. In 2026 that means recordings published in or before
+ * 1965. Keep this in step with the calendar (2027 → 1966, …).
+ */
+const val INDIA_PD_LAST_YEAR = 1965
+
 val Genres = listOf(
-    // Indian 78 rpm records (1930s-50s): public domain in India 60 years after release.
+    // Indian 78 rpm records: only items the Archive dates to 1965 or earlier (public domain in India).
     Genre(
         "Old Hindi 78 rpm", "", "📻", sources = setOf(SourceId.InternetArchive),
         iaQuery = "collection:(78rpm OR georgeblood) AND (subject:(indian) OR subject:(india) OR language:hin OR language:Hindi OR creator:(VintageSense))",
-        iaLicense = "Public domain in India (pre-1965)",
+        iaMaxYear = INDIA_PD_LAST_YEAR,
     ),
     Genre("Bollywood style", "bollywood hindi indian", "🇮🇳", sources = setOf(SourceId.Jamendo, SourceId.InternetArchive)),
     Genre("Hollywood / English", "english pop", "🎬", sources = setOf(SourceId.Jamendo)),
@@ -181,7 +192,7 @@ internal fun licenseName(code: String?, version: String? = null): String {
     return if (version.isNullOrBlank()) base else "$base $version"
 }
 
-private fun licenseFromUrl(url: String?): String {
+internal fun licenseFromUrl(url: String?): String {
     if (url.isNullOrBlank()) return "Free licence"
     val u = url.lowercase()
     if ("publicdomain/mark" in u) return "Public domain"
@@ -195,10 +206,14 @@ private fun licenseFromUrl(url: String?): String {
 object JamendoSource : MusicSource {
     override val id = SourceId.Jamendo
 
-    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
+    internal fun searchUrl(query: String, genre: Genre?, page: Int): String {
         val q = listOf(query, genre?.query).filter { !it.isNullOrBlank() }.joinToString(" ").ifBlank { "music" }
+        return "https://api.openverse.org/v1/audio/?q=${enc(q)}&source=jamendo&category=music&page_size=20&page=${page + 1}"
+    }
+
+    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
         // Openverse can be slow on a cold start (httpJson retries once with a longer timeout).
-        val body = httpJson("https://api.openverse.org/v1/audio/?q=${enc(q)}&source=jamendo&category=music&page_size=20&page=${page + 1}", 30_000)
+        val body = httpJson(searchUrl(query, genre, page), 30_000)
         val arr = JSONObject(body).optJSONArray("results") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
@@ -224,27 +239,70 @@ object JamendoSource : MusicSource {
 
 // ---- Internet Archive ----------------------------------------------------------------------
 
-object InternetArchiveSource : MusicSource {
-    override val id = SourceId.InternetArchive
+/** The pure (testable) parts of the Internet Archive source: query text, URL and licence labels. */
+object Ia {
+    const val LICENCE_NOT_STATED = "Licence not stated"
+    const val LIVE_MUSIC_ARCHIVE = "Free to share (Live Music Archive)"
 
-    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
-        // Only openly licensed audio: CC/public-domain items, plus the Live Music Archive
-        // (etree), whose bands allow free sharing of their concert recordings.
-        // A category can name its own public-domain collection (Indian 78 rpm records).
+    /**
+     * Lucene query for `advancedsearch.php`. Only openly licensed audio: CC/public-domain items,
+     * plus the Live Music Archive (etree), whose bands allow free sharing of their concert
+     * recordings. A category can name its own collection (Indian 78 rpm records) and must then
+     * also give [Genre.iaMaxYear]: the Archive's own `year` or `date` field has to prove the
+     * recording is old enough, otherwise the item is not fetched at all.
+     */
+    fun searchQuery(query: String, genre: Genre?): String {
         val parts = if (genre?.iaQuery != null) mutableListOf("mediatype:audio", "(${genre.iaQuery})")
         else mutableListOf("mediatype:audio", "(licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR collection:etree)")
+        genre?.iaMaxYear?.let { parts += yearFilter(it) }
         if (query.isNotBlank()) parts += "(${query.trim()})"
         if (genre != null && genre.iaQuery == null) parts += if (genre.query == "live") "collection:etree" else "(subject:(${genre.query}) OR title:(${genre.query}))"
         if (query.isBlank() && genre == null) parts += "collection:netlabels"
         parts += "NOT collection:(podcasts OR radioprograms OR audio_bookspoetry OR oldtimeradio)"
-        val url = "https://archive.org/advancedsearch.php?q=${enc(parts.joinToString(" AND "))}" +
+        return parts.joinToString(" AND ")
+    }
+
+    /**
+     * `year` is a plain string field on the Archive (lexical range works for four-digit years),
+     * `date` a real date field; either one dated at or before [maxYear] lets an item through.
+     */
+    fun yearFilter(maxYear: Int) = "(year:[1800 TO $maxYear] OR date:[1800-01-01 TO $maxYear-12-31])"
+
+    fun searchUrl(query: String, genre: Genre?, page: Int): String =
+        "https://archive.org/advancedsearch.php?q=${enc(searchQuery(query, genre))}" +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=licenseurl&fl%5B%5D=subject&fl%5B%5D=collection" +
+            "&fl%5B%5D=year&fl%5B%5D=date" +
             "&sort%5B%5D=downloads+desc&rows=20&page=${page + 1}&output=json"
-        val docs = JSONObject(httpJson(url)).getJSONObject("response").getJSONArray("docs")
+
+    /** The year an item was published, from its `year` field, else from its `date`; null when the Archive has neither. */
+    fun yearOf(year: String?, date: String?): Int? {
+        fun pick(s: String?) = s?.let { Regex("""\b(1[6-9]\d\d|20\d\d)\b""").find(it)?.value?.toInt() }
+        return pick(year) ?: pick(date)
+    }
+
+    /**
+     * The licence shown under a search result. Public domain in India is claimed only when the
+     * item's own metadata dates it at or before [maxYear]; otherwise the Archive's licence URL
+     * decides, and an item with no licence and no usable year is "Licence not stated".
+     */
+    fun licenseLabel(year: Int?, licenseUrl: String?, live: Boolean, maxYear: Int?): String = when {
+        maxYear != null && year != null && year <= maxYear -> "Public domain in India (recorded $year)"
+        !licenseUrl.isNullOrBlank() -> licenseFromUrl(licenseUrl)
+        live -> LIVE_MUSIC_ARCHIVE
+        else -> LICENCE_NOT_STATED
+    }
+}
+
+object InternetArchiveSource : MusicSource {
+    override val id = SourceId.InternetArchive
+
+    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
+        val docs = JSONObject(httpJson(Ia.searchUrl(query, genre, page))).getJSONObject("response").getJSONArray("docs")
         return (0 until docs.length()).map { i ->
             val o = docs.getJSONObject(i)
             val ident = o.getString("identifier")
             val live = o.optJSONArray("collection")?.toString()?.contains("etree") == true
+            val year = Ia.yearOf(o.optStringOrFirst("year"), o.optStringOrFirst("date"))
             OnlineTrack(
                 key = "ia:$ident",
                 source = id,
@@ -254,11 +312,7 @@ object InternetArchiveSource : MusicSource {
                 durationMs = 0,
                 fileUrl = null,
                 ext = "mp3",
-                license = when {
-                    genre?.iaLicense != null -> genre.iaLicense
-                    live && o.optString("licenseurl").isBlank() -> "Free to share (Live Music Archive)"
-                    else -> licenseFromUrl(o.optString("licenseurl"))
-                },
+                license = Ia.licenseLabel(year, o.optString("licenseurl"), live, genre?.iaMaxYear),
                 licenseUrl = o.optString("licenseurl").takeIf { it.isNotBlank() },
                 pageUrl = "https://archive.org/details/$ident",
                 artworkUrl = "https://archive.org/services/img/$ident",
@@ -311,12 +365,15 @@ private fun JSONObject.optStringOrFirst(name: String): String = when (val v = op
 object WikimediaSource : MusicSource {
     override val id = SourceId.Wikimedia
 
-    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
+    internal fun searchUrl(query: String, genre: Genre?, page: Int): String {
         val q = listOf(query, genre?.query).filter { !it.isNullOrBlank() }.joinToString(" ").ifBlank { "classical music performance" }
-        val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search" +
+        return "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search" +
             "&gsrsearch=${enc("$q filetype:audio")}&gsrnamespace=6&gsrlimit=20&gsroffset=${page * 20}" +
             "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CObjectName"
-        val pages = JSONObject(httpJson(url)).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+    }
+
+    override suspend fun search(query: String, genre: Genre?, page: Int): List<OnlineTrack> {
+        val pages = JSONObject(httpJson(searchUrl(query, genre, page))).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
         return pages.keys().asSequence().mapNotNull { k ->
             val p = pages.getJSONObject(k)
             val info = p.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
@@ -346,7 +403,7 @@ object WikimediaSource : MusicSource {
 }
 
 /** "www.VintageSense.com-Vintage-Indian-Music-37" -> "Vintage Indian Music 37". */
-private fun prettyIa(s: String): String =
+internal fun prettyIa(s: String): String =
     s.replace(Regex("""(?i)^(https?://)?www\.[a-z0-9-]+\.[a-z.]+[-_ ]*"""), "")
         .replace(Regex("""(?i)^www\.([a-z0-9-]+)\.[a-z.]+$"""), "$1")
         .replace(Regex("""(?i)[ _.-]*_?INH\d+\b"""), "")

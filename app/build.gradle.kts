@@ -13,8 +13,8 @@ android {
         applicationId = "app.tunewell"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.4.1"
+        versionCode = 7
+        versionName = "0.4.2"
     }
 
     // LibVLC + FFmpeg are native: one APK per CPU keeps each download far smaller than one fat APK.

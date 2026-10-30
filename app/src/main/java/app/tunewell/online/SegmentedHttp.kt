@@ -38,13 +38,16 @@ object SegmentedHttp {
         return if (host.endsWith("wikimedia.org") || host.endsWith("wikipedia.org")) 1 else 3
     }
 
-    suspend fun download(url: String, part: File, onProgress: (Long, Long, Long) -> Unit) = withContext(Dispatchers.IO) {
-        val maxConnections = connectionsFor(url)
-        part.parentFile?.mkdirs()
-        val meta = File(part.path + ".json")
-        val probe = probe(url)
-        val total = probe.total
-        val segments: List<LongRange> = if (probe.ranges && total >= MIN_SPLIT && maxConnections > 1) {
+    /** What an earlier, interrupted attempt wrote next to the part file (`<part>.json`). */
+    data class SavedMeta(val url: String, val total: Long, val done: List<Long>)
+
+    /**
+     * Splits [total] bytes into one range per connection — only when the server honours byte
+     * ranges, the file is worth splitting (>= 3 MB) and the host allows more than one connection.
+     * An unknown length (total <= 0) gives a single open-ended range.
+     */
+    fun planSegments(total: Long, ranges: Boolean, maxConnections: Int): List<LongRange> =
+        if (ranges && total >= MIN_SPLIT && maxConnections > 1) {
             val n = maxConnections
             val size = total / n
             List(n) { i -> (i * size) until (if (i == n - 1) total else (i + 1) * size) }
@@ -52,15 +55,46 @@ object SegmentedHttp {
             listOf(0L until (if (total > 0) total else Long.MAX_VALUE))
         }
 
+    /**
+     * Bytes already fetched per segment that can be reused, or null when the earlier attempt
+     * must be thrown away: a different URL or length, a server that no longer honours ranges, a
+     * part file that is gone, or a different number of segments. Offsets are clamped to their
+     * segment so a corrupt counter can never make a part skip bytes.
+     */
+    fun resumeOffsets(saved: SavedMeta?, url: String, total: Long, ranges: Boolean, partExists: Boolean, segments: List<LongRange>): List<Long>? {
+        if (saved == null || saved.total != total || saved.url != url || !ranges || !partExists) return null
+        if (saved.done.size != segments.size) return null
+        return saved.done.mapIndexed { i, d -> d.coerceIn(0L, segments[i].last - segments[i].first + 1) }
+    }
+
+    /** The `Range` header for a segment that already has [done] bytes; open-ended when the length is unknown. */
+    fun rangeHeader(range: LongRange, done: Long): String {
+        val end = if (range.last >= Long.MAX_VALUE - 1) "" else range.last.toString()
+        return "bytes=${range.first + done}-$end"
+    }
+
+    /** The full length from a `Content-Range: bytes 0-0/12345` header, or -1 when the server did not say. */
+    fun totalFromContentRange(header: String?): Long = header?.substringAfter('/', "")?.trim()?.toLongOrNull() ?: -1
+
+    internal fun parseMeta(text: String?): SavedMeta? = runCatching {
+        val o = JSONObject(text ?: return null)
+        val arr = o.optJSONArray("done") ?: return null
+        SavedMeta(o.optString("url"), o.optLong("total"), (0 until arr.length()).map { arr.optLong(it) })
+    }.getOrNull()
+
+    suspend fun download(url: String, part: File, onProgress: (Long, Long, Long) -> Unit) = withContext(Dispatchers.IO) {
+        val maxConnections = connectionsFor(url)
+        part.parentFile?.mkdirs()
+        val meta = File(part.path + ".json")
+        val probe = probe(url)
+        val total = probe.total
+        val segments = planSegments(total, probe.ranges, maxConnections)
+
         // Resume: reuse bytes already fetched when the earlier attempt had the same layout.
         val done = AtomicLongArray(segments.size)
-        val saved = runCatching { JSONObject(meta.readText()) }.getOrNull()
-        if (saved != null && saved.optLong("total") == total && saved.optString("url") == url && probe.ranges && part.exists()) {
-            val arr = saved.optJSONArray("done")
-            if (arr != null && arr.length() == segments.size) for (i in segments.indices) done.set(i, arr.optLong(i))
-        } else {
-            part.delete()
-        }
+        val saved = parseMeta(runCatching { meta.readText() }.getOrNull())
+        val offsets = resumeOffsets(saved, url, total, probe.ranges, part.exists(), segments)
+        if (offsets != null) offsets.forEachIndexed { i, d -> done.set(i, d) } else part.delete()
         if (total > 0) RandomAccessFile(part, "rw").use { it.setLength(total) }
 
         fun doneSum(): Long { var s = 0L; for (i in 0 until done.length()) s += done.get(i); return s }
@@ -102,10 +136,7 @@ object SegmentedHttp {
             if (range.last != Long.MAX_VALUE - 1 && from > range.last) return
             try {
                 val c = open(url)
-                if (ranged || from > 0) {
-                    val end = if (range.last >= Long.MAX_VALUE - 1) "" else range.last.toString()
-                    c.setRequestProperty("Range", "bytes=$from-$end")
-                }
+                if (ranged || from > 0) c.setRequestProperty("Range", rangeHeader(range, done.get(index)))
                 try {
                     val code = c.responseCode
                     if (code !in 200..299) throw IOException("HTTP $code")
@@ -147,7 +178,7 @@ object SegmentedHttp {
             if (code !in 200..299) throw IOException("HTTP $code")
             val finalUrl = c.url.toString()
             return if (code == 206) {
-                val total = c.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1
+                val total = totalFromContentRange(c.getHeaderField("Content-Range"))
                 Probe(finalUrl, total, total > 0)
             } else {
                 Probe(finalUrl, c.contentLengthLong, false)

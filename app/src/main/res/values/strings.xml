@@ -1,4 +1,22 @@
 <resources>
     <string name="app_name">Tunewell</string>
     <string name="widget_desc">Now playing with play, pause and skip</string>
+
+    <!-- Home -->
+    <string name="search_hint">Search songs, artists, albums</string>
+
+    <!-- Discover (online) -->
+    <string name="online_source">Source</string>
+    <string name="online_all_sources">All sources</string>
+    <string name="online_all_sources_body">Search every site at once</string>
+    <string name="online_search_hint">Artist, song, mood…</string>
+    <string name="online_legal_note">Every source here offers music its creators chose to share for free (Creative Commons or public domain), with no account needed. “NC” licences mean personal, non-commercial use; “BY” means credit the artist if you reuse it. Each download keeps its licence and a link to the original page. Old Indian records are marked public domain only when the Internet Archive dates them to 1965 or earlier; anything else shows the licence the site states, or “Licence not stated”.</string>
+
+    <!-- TalkBack labels for icons that carry meaning on their own -->
+    <string name="cd_play">Play</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_clear">Clear</string>
+    <string name="cd_downloaded">Downloaded</string>
+    <string name="cd_download_failed">Download failed</string>
+    <string name="cd_downloading">Downloading</string>
 </resources>

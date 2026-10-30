@@ -22,7 +22,9 @@
     <!-- Discover tab (free music sources) and the optional online lyrics lookup. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- MEDIA_PLAY_FROM_SEARCH (Assistant "play X on Tunewell") is not handled yet; see WORKLOG. -->
     <application
+        tools:ignore="MissingIntentFilterForMediaSearch"
         android:allowBackup="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"

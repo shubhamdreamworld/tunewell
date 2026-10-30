@@ -595,7 +595,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lib = _library.value
         val byPath = lib.songs.associateBy { it.path }
         val byFile = lib.songs.groupBy { it.path.substringAfterLast('/').lowercase() }
-        val songs = text.lineSequence().map { it.trim().trimStart('﻿') }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
+        val songs = text.lineSequence().map { it.trim().trimStart('\uFEFF') }.filter { it.isNotEmpty() && !it.startsWith("#") }.mapNotNull { line ->
             val p = line.replace('\\', '/')
             byPath[p] ?: byFile[p.substringAfterLast('/').lowercase()]?.firstOrNull()
         }.toList()

@@ -73,6 +73,7 @@ object WidgetUpdater {
         manager.updateAppWidget(ids, views)
     }
 
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun mediaButton(context: Context, keyCode: Int): PendingIntent {
         val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
             .setClass(context, MediaButtonReceiver::class.java)

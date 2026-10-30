@@ -41,8 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tunewell.R
 import app.tunewell.SmartList
 import app.tunewell.Song
 import java.util.Calendar
@@ -90,7 +92,7 @@ fun HomeScreen(bottomPadding: PaddingValues) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Search, null, tint = scheme.onSurfaceVariant)
                         Spacer(Modifier.width(12.dp))
-                        Text("Search songs, artists, albums", color = scheme.onSurfaceVariant)
+                        Text(stringResource(R.string.search_hint), color = scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -195,7 +197,7 @@ private fun SongCarousel(songs: List<Song>) {
                         Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp)) }
+                    ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.cd_play), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp)) }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { nav.songSheet = SongSheet(s) })

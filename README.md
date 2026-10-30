@@ -53,6 +53,39 @@ downloading, Internet Archive albums expand into tracks. Downloads use Tunewell'
 (WorkManager + byte-range segments: up to 3 connections per file where the host allows it, 1 for
 Wikimedia, 3 files at a time, automatic resume) and land in `Music/Tunewell/<source>/`, a shared folder that stays after uninstall; each download keeps its licence and source link.
 
+The "Old Hindi 78 rpm" chip asks the Internet Archive only for items whose own `year` or `date`
+metadata is 1965 or earlier (`INDIA_PD_LAST_YEAR` in `online/Sources.kt`; Indian copyright in a
+sound recording runs 60 years from the year after publication). Each result is labelled from its
+own metadata — "Public domain in India (recorded 1948)", or the licence URL the Archive states, or
+"Licence not stated" — never from the category alone.
+
+## What touches the internet
+
+Tunewell is an offline player. It opens a network connection only in these cases, every one of
+them started by the listener; nothing is sent in the background, there is no account, no
+analytics and no advertising. Requests carry the User-Agent `Tunewell/<version>` and the search
+text or song title needed for the request, nothing else.
+
+1. **Discover → Jamendo (via the Openverse API, `api.openverse.org`)** — the search text you
+   type or the genre chip you tap; audio files then stream or download from the URL Openverse
+   returns (Jamendo's servers).
+2. **Discover → Internet Archive (`archive.org`)** — the same search text; album listings,
+   cover images, streaming and downloads come from `archive.org`.
+3. **Discover → Wikimedia Commons (`commons.wikimedia.org`, files from `upload.wikimedia.org`)** —
+   the same search text; streaming and downloads come from Wikimedia's servers.
+4. **Settings → "Find missing artist names" (MusicBrainz, `musicbrainz.org`)** — only when you tap
+   it; sends the titles of songs that have no artist tag (at most one request per second) and
+   stores the answer in Tunewell only (your files are not changed).
+5. **Lyrics → "Search online (lrclib.net)" / Settings → "Find lyrics online" (`lrclib.net`)** —
+   off by default; when you turn it on, a song without lyrics of its own is looked up by title,
+   artist, album and length, and the answer is cached on the phone.
+
+The "Listen elsewhere" chips on the Discover screen only hand a search link to your browser or
+the other music app; Tunewell itself does not contact those sites.
+
+Everything else — playback, the library, playlists, equalizer, the widget, Android Auto, backup
+and restore — works with the internet switched off.
+
 ## Design research (Oct 2026)
 
 Auxio, Gramophone, PixelPlayer, Rhythm, Retro Music; Media3 background-playback and
