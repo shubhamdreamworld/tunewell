@@ -1,6 +1,6 @@
 # Tunewell — work log (handoff notes)
 
-Last updated: 30/10/2026 (0.4.2). Written so another agent or Claude account can continue.
+Last updated: 30/10/2026 (0.4.2). Written so someone else can continue.
 Read this, then `README.md` and `CHANGELOG.md`.
 
 ## What Tunewell is
@@ -12,8 +12,8 @@ Wikimedia Commons. Package `app.tunewell`. Repo: `E:\meeraventures\apps\tunewell
 
 ## Ground rules
 
-- Commit locally; never push or deploy without the owner. Commit author `Shubham
-  <support@biofieldpower.com>`, messages end with the Claude co-author line.
+- Commit locally; never push or deploy without the owner. **Only the owner is credited** in commits:
+  no co-author lines (owner, 31 Dec 2026).
 - Release keystore: `keystore/tunewell-release.jks` + `keystore.properties`, both git-ignored
   (see "Signing" below). Never commit a keystore.
 - Only legal sources: Creative Commons / public domain / Live Music Archive. Never add a site that
