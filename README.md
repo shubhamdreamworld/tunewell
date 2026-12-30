@@ -104,3 +104,7 @@ The release key is `keystore/tunewell-release.jks` with its passwords in `keysto
 (storeFile, storePassword, keyAlias, keyPassword; both git-ignored, kept only on the owner's PC;
 back them up off the PC). Without them a release build is signed with the debug key.
 **This version is signed with a new key: uninstall the previous version before installing (your data is not kept).**
+
+## Licence
+
+Meera Ventures' own code is under the MIT License (see LICENSE). Libraries it uses keep their own licences.
